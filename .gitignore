@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js build & generated files
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Prisma generated client
+src/generated/
+
+# Environment files & secrets (preserve .env.example)
+.env
+.env.*
+!.env.example
+
+# Testing & coverage
+coverage/
+
+# Local storage uploads
+storage/
+!storage/.gitkeep
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

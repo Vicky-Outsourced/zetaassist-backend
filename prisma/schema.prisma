@@ -1,0 +1,743 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// Enums (PRD Sections 7, 8, 11, 12)
+// ============================================================================
+
+enum AddressLabel {
+  HOME
+  WORK
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  DECLINED
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  SUBMITTED
+  PENDING_CONFIRMATION
+  CONFIRMED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DECLINED
+  CANCELLED
+}
+
+enum RecurringOrderStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  COMPLETED
+}
+
+enum CancellationRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum CustomRequestStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  DECLINED
+  CANCELLED
+}
+
+enum QuantityModel {
+  FIXED
+  UNIT
+  WEIGHT_VOLUME
+}
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum DeliverySlot {
+  SLOT_06_00 @map("06:00")
+  SLOT_07_00 @map("07:00")
+  SLOT_08_00 @map("08:00")
+  SLOT_09_00 @map("09:00")
+  SLOT_10_00 @map("10:00")
+  SLOT_11_00 @map("11:00")
+  SLOT_12_00 @map("12:00")
+  SLOT_13_00 @map("13:00")
+  SLOT_14_00 @map("14:00")
+  SLOT_15_00 @map("15:00")
+  SLOT_16_00 @map("16:00")
+  SLOT_17_00 @map("17:00")
+  SLOT_18_00 @map("18:00")
+  SLOT_19_00 @map("19:00")
+  SLOT_20_00 @map("20:00")
+}
+
+enum FileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum NotificationType {
+  BOOKING_SUBMITTED
+  BOOKING_CONFIRMED
+  BOOKING_DECLINED
+  BOOKING_IN_PROGRESS
+  BOOKING_COMPLETED
+  BOOKING_CANCELLATION_APPROVED
+  BOOKING_CANCELLATION_DECLINED
+  PURCHASE_SUBMITTED
+  PURCHASE_CONFIRMED
+  PURCHASE_DECLINED
+  PURCHASE_OUT_FOR_DELIVERY
+  PURCHASE_DELIVERED
+  PURCHASE_CANCELLED
+  RECURRING_SCHEDULE_CREATED
+  RECURRING_UPCOMING_DELIVERY
+  RECURRING_DELIVERY_STATUS_CHANGED
+  RECURRING_SCHEDULE_PAUSED
+  RECURRING_SCHEDULE_RESUMED
+  RECURRING_SCHEDULE_CANCELLED
+  CUSTOM_REQUEST_SUBMITTED
+  CUSTOM_REQUEST_CONFIRMED
+  CUSTOM_REQUEST_IN_PROGRESS
+  CUSTOM_REQUEST_COMPLETED
+  CUSTOM_REQUEST_DECLINED
+  CUSTOM_REQUEST_CANCELLED
+  CUSTOM_REQUEST_CANCELLATION_APPROVED
+  CUSTOM_REQUEST_CANCELLATION_DECLINED
+  PROMOTIONAL_OFFER
+  GENERAL_ANNOUNCEMENT
+}
+
+enum NotificationRelatedType {
+  BOOKING
+  PURCHASE
+  RECURRING_ORDER
+  CUSTOM_REQUEST
+  OFFER
+  GENERAL
+}
+
+enum FaqCategory {
+  SERVICE_BOOKINGS
+  PRODUCT_PURCHASES
+  DELIVERY
+  RECURRING_ORDERS
+  ACCOUNT_PROFILE
+  GENERAL_QUESTIONS
+}
+
+// ============================================================================
+// File Metadata (PRD Section 5.5 & 11.12)
+// ============================================================================
+
+model FileAsset {
+  id               String         @id @default(uuid()) @db.Uuid
+  storageKey       String         @unique @map("storage_key")
+  originalFilename String         @map("original_filename")
+  mimeType         String         @map("mime_type")
+  sizeBytes        Int            @map("size_bytes")
+  width            Int?
+  height           Int?
+  visibility       FileVisibility @default(PUBLIC)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  serviceCategories  ServiceCategory[]
+  serviceImages      ServiceImage[]
+  productCategories  ProductCategory[]
+  productImages      ProductImage[]
+  offers             Offer[]
+  promotionalBanners PromotionalBanner[]
+
+  @@index([visibility, createdAt(sort: Desc)])
+  @@map("file_assets")
+}
+
+// ============================================================================
+// 11.1 Customer and Authentication
+// ============================================================================
+
+model Customer {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  email           String    @unique
+  mobile          String?
+  googleSubjectId String    @unique @map("google_subject_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  sessions             CustomerSession[]
+  addresses            CustomerAddress[]
+  bookings             Booking[]
+  purchases            Purchase[]
+  recurringOrders      RecurringOrder[]
+  customRequests       CustomRequest[]
+  notifications        Notification[]
+  notificationSettings NotificationSettings?
+
+  @@index([deletedAt])
+  @@map("customers")
+}
+
+model CustomerSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  customerId       String    @map("customer_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, revokedAt])
+  @@index([expiresAt])
+  @@map("customer_sessions")
+}
+
+// ============================================================================
+// 11.2 Addresses
+// ============================================================================
+
+model CustomerAddress {
+  id            String       @id @default(uuid()) @db.Uuid
+  customerId    String       @map("customer_id") @db.Uuid
+  label         AddressLabel
+  recipientName String       @map("recipient_name")
+  mobile        String
+  fullAddress   String       @map("full_address")
+  latitude      Decimal      @db.Decimal(9, 6)
+  longitude     Decimal      @db.Decimal(9, 6)
+  isDefault     Boolean      @default(false) @map("is_default")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  bookings        Booking[]
+  purchases       Purchase[]
+  recurringOrders RecurringOrder[]
+  customRequests  CustomRequest[]
+
+  @@index([customerId, isDefault])
+  @@map("customer_addresses")
+}
+
+// ============================================================================
+// 11.3 Service Catalogue
+// ============================================================================
+
+model ServiceCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  description  String?
+  icon         String?
+  imageAssetId String?  @map("image_asset_id") @db.Uuid
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  imageAsset FileAsset?             @relation(fields: [imageAssetId], references: [id], onDelete: SetNull)
+  services   Service[]
+  offers     OfferServiceCategory[]
+  banners    PromotionalBanner[]
+
+  @@index([isActive, displayOrder])
+  @@map("service_categories")
+}
+
+model Service {
+  id                String   @id @default(uuid()) @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  name              String
+  description       String
+  serviceCharge     Decimal  @map("service_charge") @db.Decimal(10, 2)
+  estimatedDuration String?  @map("estimated_duration")
+  inclusions        String[]
+  requirements      String?
+  isFeatured        Boolean  @default(false) @map("is_featured")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category ServiceCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images   ServiceImage[]
+  bookings Booking[]
+  offers   OfferService[]
+  banners  PromotionalBanner[]
+
+  @@index([categoryId, isActive])
+  @@index([isActive, isFeatured])
+  @@map("services")
+}
+
+model ServiceImage {
+  serviceId    String @map("service_id") @db.Uuid
+  fileAssetId  String @map("file_asset_id") @db.Uuid
+  displayOrder Int    @default(0) @map("display_order")
+
+  service   Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  fileAsset FileAsset @relation(fields: [fileAssetId], references: [id], onDelete: Restrict)
+
+  @@id([serviceId, fileAssetId])
+  @@index([serviceId, displayOrder])
+  @@map("service_images")
+}
+
+// ============================================================================
+// 11.4 Bookings
+// ============================================================================
+
+model Booking {
+  id                    String        @id @default(uuid()) @db.Uuid
+  reference             String        @unique
+  customerId            String        @map("customer_id") @db.Uuid
+  serviceId             String        @map("service_id") @db.Uuid
+  addressId             String?       @map("address_id") @db.Uuid
+  serviceNameSnapshot   String        @map("service_name_snapshot")
+  serviceChargeSnapshot Decimal       @map("service_charge_snapshot") @db.Decimal(10, 2)
+  preferredDate         DateTime      @map("preferred_date") @db.Date
+  preferredTime         String?       @map("preferred_time")
+  addressSnapshot       Json          @map("address_snapshot")
+  latitude              Decimal       @db.Decimal(9, 6)
+  longitude             Decimal       @db.Decimal(9, 6)
+  status                BookingStatus @default(PENDING_CONFIRMATION)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer             Customer                     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  service              Service                      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  address              CustomerAddress?             @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  cancellationRequests BookingCancellationRequest[]
+
+  @@index([customerId, status, createdAt(sort: Desc)])
+  @@index([addressId, status])
+  @@map("bookings")
+}
+
+model BookingCancellationRequest {
+  id         String                    @id @default(uuid()) @db.Uuid
+  bookingId  String                    @map("booking_id") @db.Uuid
+  reason     String?
+  status     CancellationRequestStatus @default(PENDING)
+  createdAt  DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status])
+  @@map("booking_cancellation_requests")
+}
+
+// ============================================================================
+// 11.5 Products
+// ============================================================================
+
+model ProductCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  description  String?
+  imageAssetId String?  @map("image_asset_id") @db.Uuid
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  imageAsset FileAsset?             @relation(fields: [imageAssetId], references: [id], onDelete: SetNull)
+  products   Product[]
+  offers     OfferProductCategory[]
+  banners    PromotionalBanner[]
+
+  @@index([isActive, displayOrder])
+  @@map("product_categories")
+}
+
+model Product {
+  id                String                @id @default(uuid()) @db.Uuid
+  categoryId        String                @map("category_id") @db.Uuid
+  name              String
+  description       String
+  price             Decimal               @db.Decimal(10, 2)
+  unit              String
+  quantityModel     QuantityModel         @map("quantity_model")
+  quantityIncrement Decimal               @map("quantity_increment") @db.Decimal(10, 3)
+  minimumQuantity   Decimal               @map("minimum_quantity") @db.Decimal(10, 3)
+  maximumQuantity   Decimal?              @map("maximum_quantity") @db.Decimal(10, 3)
+  isPerishable      Boolean               @default(false) @map("is_perishable")
+  recurringEnabled  Boolean               @default(false) @map("recurring_enabled")
+  recurrenceOptions RecurrenceFrequency[] @map("recurrence_options")
+  isAvailable       Boolean               @default(true) @map("is_available")
+  isActive          Boolean               @default(true) @map("is_active")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category        ProductCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images          ProductImage[]
+  purchases       Purchase[]
+  recurringOrders RecurringOrder[]
+  offers          OfferProduct[]
+  banners         PromotionalBanner[]
+
+  @@index([categoryId, isActive, isAvailable])
+  @@index([isActive, price])
+  @@map("products")
+}
+
+model ProductImage {
+  productId    String @map("product_id") @db.Uuid
+  fileAssetId  String @map("file_asset_id") @db.Uuid
+  displayOrder Int    @default(0) @map("display_order")
+
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fileAsset FileAsset @relation(fields: [fileAssetId], references: [id], onDelete: Restrict)
+
+  @@id([productId, fileAssetId])
+  @@index([productId, displayOrder])
+  @@map("product_images")
+}
+
+// ============================================================================
+// 11.6 Purchases & 11.7 Recurring Orders
+// ============================================================================
+
+model RecurringOrder {
+  id              String               @id @default(uuid()) @db.Uuid
+  reference       String               @unique
+  customerId      String               @map("customer_id") @db.Uuid
+  productId       String               @map("product_id") @db.Uuid
+  addressId       String?              @map("address_id") @db.Uuid
+  unitSnapshot    String               @map("unit_snapshot")
+  quantity        Decimal              @db.Decimal(10, 3)
+  frequency       RecurrenceFrequency
+  startDate       DateTime             @map("start_date") @db.Date
+  endDate         DateTime             @map("end_date") @db.Date
+  deliveryDays    DayOfWeek[]          @map("delivery_days")
+  deliveryDates   Int[]                @map("delivery_dates")
+  deliverySlot    DeliverySlot?        @map("delivery_slot")
+  addressSnapshot Json                 @map("address_snapshot")
+  latitude        Decimal              @db.Decimal(9, 6)
+  longitude       Decimal              @db.Decimal(9, 6)
+  status          RecurringOrderStatus @default(ACTIVE)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer             Customer                            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product              Product                             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  address              CustomerAddress?                    @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  deliveries           Purchase[]
+  cancellationRequests RecurringOrderCancellationRequest[]
+
+  @@index([customerId, status, createdAt(sort: Desc)])
+  @@index([addressId, status])
+  @@map("recurring_orders")
+}
+
+model RecurringOrderCancellationRequest {
+  id               String                    @id @default(uuid()) @db.Uuid
+  recurringOrderId String                    @map("recurring_order_id") @db.Uuid
+  reason           String?
+  status           CancellationRequestStatus @default(PENDING)
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt       DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+
+  recurringOrder RecurringOrder @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+
+  @@index([recurringOrderId, status])
+  @@map("recurring_order_cancellation_requests")
+}
+
+model Purchase {
+  id                  String         @id @default(uuid()) @db.Uuid
+  reference           String         @unique
+  customerId          String         @map("customer_id") @db.Uuid
+  productId           String         @map("product_id") @db.Uuid
+  addressId           String?        @map("address_id") @db.Uuid
+  recurringOrderId    String?        @map("recurring_order_id") @db.Uuid
+  productNameSnapshot String         @map("product_name_snapshot")
+  unitSnapshot        String         @map("unit_snapshot")
+  quantity            Decimal        @db.Decimal(10, 3)
+  unitPriceSnapshot   Decimal        @map("unit_price_snapshot") @db.Decimal(10, 2)
+  totalPriceSnapshot  Decimal        @map("total_price_snapshot") @db.Decimal(10, 2)
+  addressSnapshot     Json           @map("address_snapshot")
+  latitude            Decimal        @db.Decimal(9, 6)
+  longitude           Decimal        @db.Decimal(9, 6)
+  deliveryDate        DateTime       @map("delivery_date") @db.Date
+  deliverySlot        DeliverySlot?  @map("delivery_slot")
+  status              PurchaseStatus @default(PENDING_CONFIRMATION)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer             Customer                      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product              Product                       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  address              CustomerAddress?              @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  recurringOrder       RecurringOrder?               @relation(fields: [recurringOrderId], references: [id], onDelete: Restrict)
+  cancellationRequests PurchaseCancellationRequest[]
+
+  @@index([customerId, status, createdAt(sort: Desc)])
+  @@index([recurringOrderId, deliveryDate])
+  @@index([deliveryDate, status])
+  @@index([addressId, status])
+  @@map("purchases")
+}
+
+model PurchaseCancellationRequest {
+  id         String                    @id @default(uuid()) @db.Uuid
+  purchaseId String                    @map("purchase_id") @db.Uuid
+  reason     String?
+  status     CancellationRequestStatus @default(PENDING)
+  createdAt  DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId, status])
+  @@map("purchase_cancellation_requests")
+}
+
+// ============================================================================
+// 11.8 Offers and Banners
+// ============================================================================
+
+model Offer {
+  id           String   @id @default(uuid()) @db.Uuid
+  title        String
+  description  String
+  imageAssetId String?  @map("image_asset_id") @db.Uuid
+  startDate    DateTime @map("start_date") @db.Timestamptz(3)
+  endDate      DateTime @map("end_date") @db.Timestamptz(3)
+  terms        String?
+  eligibility  String?
+  isActive     Boolean  @default(true) @map("is_active")
+  isPublished  Boolean  @default(false) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  imageAsset              FileAsset?             @relation(fields: [imageAssetId], references: [id], onDelete: SetNull)
+  linkedServices          OfferService[]
+  linkedProducts          OfferProduct[]
+  linkedServiceCategories OfferServiceCategory[]
+  linkedProductCategories OfferProductCategory[]
+  banners                 PromotionalBanner[]
+
+  @@index([isActive, isPublished, startDate, endDate])
+  @@map("offers")
+}
+
+model OfferService {
+  offerId   String @map("offer_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  offer   Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, serviceId])
+  @@map("offer_services")
+}
+
+model OfferProduct {
+  offerId   String @map("offer_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+
+  offer   Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, productId])
+  @@map("offer_products")
+}
+
+model OfferServiceCategory {
+  offerId           String @map("offer_id") @db.Uuid
+  serviceCategoryId String @map("service_category_id") @db.Uuid
+
+  offer           Offer           @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  serviceCategory ServiceCategory @relation(fields: [serviceCategoryId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, serviceCategoryId])
+  @@map("offer_service_categories")
+}
+
+model OfferProductCategory {
+  offerId           String @map("offer_id") @db.Uuid
+  productCategoryId String @map("product_category_id") @db.Uuid
+
+  offer           Offer           @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  productCategory ProductCategory @relation(fields: [productCategoryId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, productCategoryId])
+  @@map("offer_product_categories")
+}
+
+model PromotionalBanner {
+  id                String   @id @default(uuid()) @db.Uuid
+  title             String
+  description       String?
+  imageAssetId      String   @map("image_asset_id") @db.Uuid
+  ctaLabel          String?  @map("cta_label")
+  serviceId         String?  @map("service_id") @db.Uuid
+  productId         String?  @map("product_id") @db.Uuid
+  serviceCategoryId String?  @map("service_category_id") @db.Uuid
+  productCategoryId String?  @map("product_category_id") @db.Uuid
+  offerId           String?  @map("offer_id") @db.Uuid
+  displayOrder      Int      @default(0) @map("display_order")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  imageAsset      FileAsset        @relation(fields: [imageAssetId], references: [id], onDelete: Restrict)
+  service         Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  product         Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+  serviceCategory ServiceCategory? @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)
+  productCategory ProductCategory? @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
+  offer           Offer?           @relation(fields: [offerId], references: [id], onDelete: SetNull)
+
+  @@index([isActive, displayOrder])
+  @@map("promotional_banners")
+}
+
+// ============================================================================
+// 11.9 Notifications
+// ============================================================================
+
+model Notification {
+  id                String                   @id @default(uuid()) @db.Uuid
+  customerId        String                   @map("customer_id") @db.Uuid
+  title             String
+  message           String
+  type              NotificationType
+  relatedRecordType NotificationRelatedType? @map("related_record_type")
+  relatedRecordId   String?                  @map("related_record_id") @db.Uuid
+  isRead            Boolean                  @default(false) @map("is_read")
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, isRead, createdAt(sort: Desc)])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationSettings {
+  id                       String   @id @default(uuid()) @db.Uuid
+  customerId               String   @unique @map("customer_id") @db.Uuid
+  bookingUpdates           Boolean  @default(true) @map("booking_updates")
+  purchaseUpdates          Boolean  @default(true) @map("purchase_updates")
+  recurringOrderUpdates    Boolean  @default(true) @map("recurring_order_updates")
+  customRequestUpdates     Boolean  @default(true) @map("custom_request_updates")
+  promotionalNotifications Boolean  @default(true) @map("promotional_notifications")
+  generalAnnouncements     Boolean  @default(true) @map("general_announcements")
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+// ============================================================================
+// 11.10 Support
+// ============================================================================
+
+model FAQ {
+  id           String      @id @default(uuid()) @db.Uuid
+  category     FaqCategory
+  question     String
+  answer       String
+  displayOrder Int         @default(0) @map("display_order")
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, category, displayOrder])
+  @@map("faqs")
+}
+
+model SupportConfiguration {
+  id             String   @id @default(uuid()) @db.Uuid
+  singletonKey   String   @unique @default("GLOBAL") @map("singleton_key")
+  phoneNumber    String   @map("phone_number")
+  whatsappNumber String   @map("whatsapp_number")
+  supportHours   String   @map("support_hours")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("support_configurations")
+}
+
+// ============================================================================
+// 11.11 Custom Requests (Get Anything Done)
+// ============================================================================
+
+model CustomRequest {
+  id              String              @id @default(uuid()) @db.Uuid
+  reference       String              @unique
+  customerId      String              @map("customer_id") @db.Uuid
+  addressId       String?             @map("address_id") @db.Uuid
+  description     String
+  preferredDate   DateTime            @map("preferred_date") @db.Date
+  preferredTime   String?             @map("preferred_time")
+  addressSnapshot Json                @map("address_snapshot")
+  latitude        Decimal             @db.Decimal(9, 6)
+  longitude       Decimal             @db.Decimal(9, 6)
+  status          CustomRequestStatus @default(PENDING_CONFIRMATION)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer             Customer                           @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  address              CustomerAddress?                   @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  cancellationRequests CustomRequestCancellationRequest[]
+
+  @@index([customerId, status, createdAt(sort: Desc)])
+  @@index([addressId, status])
+  @@map("custom_requests")
+}
+
+model CustomRequestCancellationRequest {
+  id              String                    @id @default(uuid()) @db.Uuid
+  customRequestId String                    @map("custom_request_id") @db.Uuid
+  reason          String?
+  status          CancellationRequestStatus @default(PENDING)
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  reviewedAt      DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+
+  customRequest CustomRequest @relation(fields: [customRequestId], references: [id], onDelete: Cascade)
+
+  @@index([customRequestId, status])
+  @@map("custom_request_cancellation_requests")
+}
+
+// ============================================================================
+// 11.12 System Support: Collision-Safe Reference Generation
+// ============================================================================
+
+model ReferenceSequence {
+  prefix    String   @id
+  lastValue Int      @default(0) @map("last_value")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("reference_sequences")
+}

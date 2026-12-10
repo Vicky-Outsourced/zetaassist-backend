@@ -1,0 +1,46 @@
+PROPRIETARY SOFTWARE LICENSE
+
+Copyright (c) 2026 Zetapod Labs. All rights reserved.
+
+1. Ownership and Proprietary Rights
+This software, including all source code, object code, architecture, designs,
+documentation, media, configuration files, assets, and related materials
+(collectively, the "Software"), is the confidential and proprietary property of
+Zetapod Labs ("Licensor"). All title, ownership rights, and intellectual
+property rights in and to the Software remain exclusively with Zetapod Labs.
+
+2. No Open-Source or Public License Grant
+No public license, open-source license, or implied license is granted with
+respect to this Software.
+
+3. Restrictions on Use and Distribution
+Unless expressly authorized in a prior written agreement signed by an
+authorized representative of Zetapod Labs, you may not:
+  a. Use, execute, or deploy the Software, in whole or in part;
+  b. Copy, reproduce, or duplicate the Software;
+  c. Modify, adapt, translate, or create derivative works based on the Software;
+  d. Distribute, publish, sell, lease, rent, sublicense, transfer, or otherwise
+     make the Software available to any third party; or
+  e. Use the Software for unauthorized commercial purposes.
+
+4. Access Does Not Imply Rights
+Access to, possession of, or visibility of the Software or its source code does
+not convey or imply any ownership interest, license, or right to use, copy,
+modify, or distribute the Software beyond what is explicitly authorized in
+writing by Zetapod Labs.
+
+5. Third-Party Components
+The Software may incorporate or depend upon third-party software libraries,
+frameworks, or components that are governed by their own respective license
+terms. Zetapod Labs makes no claim of ownership over such third-party
+components, which remain subject to their respective licenses.
+
+6. Disclaimer of Warranty
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED "AS
+IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, AND NON-INFRINGEMENT.
+
+7. Reservation of Rights
+All rights not expressly granted by Zetapod Labs in writing are strictly
+reserved.

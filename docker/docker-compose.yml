@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: zetaassist-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-zetaassist}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zetaassist_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-zetaassist}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - zetaassist_pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zetaassist} -d ${POSTGRES_DB:-zetaassist}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - zetaassist_internal
+
+  imgproxy:
+    image: darthsim/imgproxy:v3
+    container_name: zetaassist-imgproxy
+    restart: unless-stopped
+    environment:
+      IMGPROXY_BIND: ":8080"
+      IMGPROXY_LOCAL_FILESYSTEM_ROOT: /var/www/zetaassist/storage/public
+      IMGPROXY_ENABLE_WEBP_DETECTION: "true"
+      IMGPROXY_ENABLE_AVIF_DETECTION: "true"
+      IMGPROXY_MAX_SRC_RESOLUTION: "25"
+      IMGPROXY_KEY: ${IMGPROXY_KEY:-}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../storage/public:/var/www/zetaassist/storage/public:ro
+    networks:
+      - zetaassist_internal
+
+volumes:
+  zetaassist_pg_data:
+
+networks:
+  zetaassist_internal:
+    driver: bridge
