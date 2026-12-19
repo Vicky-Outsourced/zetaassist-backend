@@ -25,6 +25,7 @@ export const recurrenceFrequencySchema = z
 export const createRecurringOrderSchema = z
   .object({
     productId: uuidSchema,
+    preferredStoreProductOfferingId: uuidSchema.optional(),
     quantity: z.number({ invalid_type_error: "quantity must be a number" }).positive(),
     frequency: recurrenceFrequencySchema,
     startDate: z

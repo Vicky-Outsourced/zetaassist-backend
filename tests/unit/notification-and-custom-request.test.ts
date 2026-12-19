@@ -32,6 +32,9 @@ describe("Phase 8 Unit Tests: Notification Preferences & Custom Request Validati
         NotificationType.PURCHASE_OUT_FOR_DELIVERY,
         NotificationType.PURCHASE_DELIVERED,
         NotificationType.PURCHASE_CANCELLED,
+        NotificationType.STORE_PRICE_APPROVAL_REQUIRED,
+        NotificationType.STORE_PRICE_APPROVAL_RESOLVED,
+        NotificationType.STORE_SOURCE_CHANGED,
       ];
       for (const type of purchaseTypes) {
         expect(notificationService.getPreferenceKeyForType(type)).toBe("purchaseUpdates");
@@ -44,6 +47,8 @@ describe("Phase 8 Unit Tests: Notification Preferences & Custom Request Validati
         NotificationType.RECURRING_SCHEDULE_PAUSED,
         NotificationType.RECURRING_SCHEDULE_RESUMED,
         NotificationType.RECURRING_SCHEDULE_CANCELLED,
+        NotificationType.STORE_MEMBERSHIP_REMOVAL_COMPLETED,
+        NotificationType.STORE_MEMBERSHIP_REMOVAL_BLOCKED,
       ];
       for (const type of recurringTypes) {
         expect(notificationService.getPreferenceKeyForType(type)).toBe("recurringOrderUpdates");

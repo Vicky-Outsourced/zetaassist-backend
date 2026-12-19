@@ -7,6 +7,10 @@ import {
   validatePurchaseDeliverySchedule,
 } from "@/domain/delivery-rules";
 import { calculateExactInrTotal, validateProductQuantity } from "@/domain/quantity-and-pricing";
+import {
+  evaluateProductOffering,
+  selectBestAndSortedProductOffers,
+} from "@/domain/store-pricing";
 import { buildAddressSnapshot } from "@/domain/snapshots";
 import { isPurchaseCancellable } from "@/domain/statuses";
 import {
@@ -28,6 +32,8 @@ import { catalogueRepository } from "@/repositories/catalogue.repository";
 import { customerRepository } from "@/repositories/customer.repository";
 import { prisma } from "@/repositories/prisma";
 import { purchaseRepository } from "@/repositories/purchase.repository";
+import { storeMembershipRepository } from "@/repositories/store-membership.repository";
+import { storeRepository } from "@/repositories/store.repository";
 import { notificationService } from "@/services/notification.service";
 import { buildPaginationMeta } from "@/utils/pagination";
 import { generateUniqueReference } from "@/utils/reference-generator";
@@ -53,6 +59,9 @@ export interface PurchaseDto {
   reference: string;
   productId: string;
   productName: string;
+  storeId: string | null;
+  storeName: string | null;
+  storeBranch: string | null;
   unit: string;
   quantity: number;
   unitPrice: number;
@@ -95,6 +104,9 @@ function toPurchaseDto(
     reference: purchase.reference,
     productId: purchase.productId,
     productName: purchase.productNameSnapshot,
+    storeId: purchase.storeId,
+    storeName: purchase.storeNameSnapshot,
+    storeBranch: purchase.storeBranchSnapshot,
     unit: purchase.unitSnapshot,
     quantity: Number(purchase.quantity),
     unitPrice: Number(purchase.unitPriceSnapshot),
@@ -197,11 +209,6 @@ export class PurchaseService {
       quantityIncrement: Number(product.quantityIncrement),
     });
 
-    const { unitPriceFormatted, totalPriceFormatted } = calculateExactInrTotal({
-      quantityMilli,
-      unitPrice: product.price.toString(),
-    });
-
     const { deliveryDate, deliverySlot } = validatePurchaseDeliverySchedule({
       isPerishable: product.isPerishable,
       deliveryDateStr: input.deliveryDate,
@@ -215,6 +222,90 @@ export class PurchaseService {
         throw new NotFoundError("Address not found");
       }
 
+      const connectedStoreIds = await storeMembershipRepository.findActiveStoreIdsForCustomer(
+        customerId,
+        tx,
+      );
+
+      let resolvedStoreId: string | null = null;
+      let resolvedOfferingId: string | null = null;
+      let resolvedStoreName: string | null = null;
+      let resolvedStoreBranch: string | null = null;
+      let resolvedUnitPrice = product.price.toString();
+
+      if (input.storeProductOfferingId) {
+        const offering = await storeRepository.findProductOfferingById(
+          input.storeProductOfferingId,
+          tx,
+        );
+        if (!offering || offering.productId !== product.id) {
+          throw new ConflictError(
+            "Selected Store offering is invalid for this product. Please refresh and select another option.",
+          );
+        }
+        const evaluated = evaluateProductOffering({
+          candidate: {
+            offeringId: offering.id,
+            storeId: offering.storeId,
+            storeCode: offering.store.code,
+            storeName: offering.store.name,
+            branchArea: offering.store.branchArea,
+            storeStatus: offering.store.status,
+            basePrice: offering.basePrice.toString(),
+            isAvailable: offering.isAvailable,
+            isActive: offering.isActive,
+          },
+          productMrp: product.mrp !== null ? product.mrp.toString() : null,
+          connectedStoreIds,
+          productActive: product.isActive,
+          productAvailable: product.isAvailable,
+        });
+        if (!evaluated) {
+          throw new ConflictError(
+            "Selected Store offering is no longer available. Please refresh and select another Store.",
+          );
+        }
+        resolvedStoreId = evaluated.storeId;
+        resolvedOfferingId = evaluated.offeringId;
+        resolvedStoreName = evaluated.storeName;
+        resolvedStoreBranch = evaluated.branchArea;
+        resolvedUnitPrice = evaluated.customerPriceFormatted;
+      } else {
+        const offerings = await storeRepository.listProductOfferingsForProduct(product.id, tx);
+        if (offerings.length > 0) {
+          const { bestOffer } = selectBestAndSortedProductOffers({
+            candidates: offerings.map((o) => ({
+              offeringId: o.id,
+              storeId: o.storeId,
+              storeCode: o.store.code,
+              storeName: o.store.name,
+              branchArea: o.store.branchArea,
+              storeStatus: o.store.status,
+              basePrice: o.basePrice.toString(),
+              isAvailable: o.isAvailable,
+              isActive: o.isActive,
+            })),
+            productMrp: product.mrp !== null ? product.mrp.toString() : null,
+            connectedStoreIds,
+            productActive: product.isActive,
+            productAvailable: product.isAvailable,
+          });
+          if (!bestOffer) {
+            throw new BusinessRuleError("No eligible Store offering is currently available");
+          }
+          resolvedStoreId = bestOffer.storeId;
+          resolvedOfferingId = bestOffer.offeringId;
+          resolvedStoreName = bestOffer.storeName;
+          resolvedStoreBranch = bestOffer.branchArea;
+          resolvedUnitPrice = bestOffer.customerPriceFormatted;
+        }
+      }
+
+      const { unitPriceFormatted, totalPriceFormatted } = calculateExactInrTotal({
+        quantityMilli,
+        unitPrice: resolvedUnitPrice,
+      });
+
       const reference = await generateUniqueReference("ZA-PU", tx, now);
       const addressSnapshot = buildAddressSnapshot(address);
 
@@ -224,6 +315,10 @@ export class PurchaseService {
           customerId,
           productId: product.id,
           addressId: address.id,
+          storeId: resolvedStoreId,
+          storeProductOfferingId: resolvedOfferingId,
+          storeNameSnapshot: resolvedStoreName,
+          storeBranchSnapshot: resolvedStoreBranch,
           productNameSnapshot: product.name,
           unitSnapshot: product.unit,
           quantity: quantityFormatted,

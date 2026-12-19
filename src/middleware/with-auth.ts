@@ -61,3 +61,52 @@ export function withAuth<TParams = Record<string, string>>(
     });
   });
 }
+
+export interface OptionalAuthApiHandlerContext<TParams = Record<string, string>>
+  extends ApiHandlerContext<TParams> {
+  auth: AuthContext | null;
+}
+
+export type OptionalAuthRouteHandler<TParams = Record<string, string>> = (
+  request: NextRequest,
+  context: OptionalAuthApiHandlerContext<TParams>,
+) => Promise<NextResponse>;
+
+/**
+ * Wraps public/customer-aware Route Handlers: attaches `auth` when a valid
+ * Bearer JWT + active CustomerSession are present; otherwise passes `auth: null`.
+ */
+export function withOptionalAuth<TParams = Record<string, string>>(
+  handler: OptionalAuthRouteHandler<TParams>,
+) {
+  return withApiHandler<TParams>(async (request, context) => {
+    const authHeader = request.headers.get("authorization");
+    if (!authHeader) {
+      return handler(request, { ...context, auth: null });
+    }
+
+    try {
+      const token = extractBearerToken(request);
+      const claims = await verifyAccessToken(token);
+      const activeSession = await sessionRepository.findActiveSessionByIdAndCustomer(
+        claims.sessionId,
+        claims.customerId,
+        new Date(),
+      );
+      if (!activeSession) {
+        return handler(request, { ...context, auth: null });
+      }
+      return handler(request, {
+        ...context,
+        auth: {
+          customerId: claims.customerId,
+          sessionId: claims.sessionId,
+          tokenIssuedAt: claims.issuedAt,
+          tokenExpiresAt: claims.expiresAt,
+        },
+      });
+    } catch {
+      return handler(request, { ...context, auth: null });
+    }
+  });
+}

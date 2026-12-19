@@ -1,5 +1,9 @@
 import { APP_CONSTANTS } from "@/config/constants";
 import { buildAddressSnapshot } from "@/domain/snapshots";
+import {
+  evaluateServiceOffering,
+  selectBestAndSortedServiceOffers,
+} from "@/domain/store-pricing";
 import { isBookingCancellable } from "@/domain/statuses";
 import {
   BusinessRuleError,
@@ -20,6 +24,7 @@ import { bookingRepository } from "@/repositories/booking.repository";
 import { catalogueRepository } from "@/repositories/catalogue.repository";
 import { customerRepository } from "@/repositories/customer.repository";
 import { prisma } from "@/repositories/prisma";
+import { storeRepository } from "@/repositories/store.repository";
 import { notificationService } from "@/services/notification.service";
 import { buildPaginationMeta } from "@/utils/pagination";
 import { generateUniqueReference } from "@/utils/reference-generator";
@@ -47,6 +52,9 @@ export interface BookingDto {
   reference: string;
   serviceId: string;
   serviceName: string;
+  storeId: string | null;
+  storeName: string | null;
+  storeBranch: string | null;
   serviceCharge: number;
   currency: "INR";
   serviceImage: PublicImageDto | null;
@@ -84,6 +92,9 @@ function toBookingDto(
     reference: booking.reference,
     serviceId: booking.serviceId,
     serviceName: booking.serviceNameSnapshot,
+    storeId: booking.storeId,
+    storeName: booking.storeNameSnapshot,
+    storeBranch: booking.storeBranchSnapshot,
     serviceCharge: Number(booking.serviceChargeSnapshot),
     currency: APP_CONSTANTS.CURRENCY,
     serviceImage: imageProcessor.toPublicImageDto(firstImage),
@@ -131,6 +142,74 @@ export class BookingService {
         throw new NotFoundError("Address not found");
       }
 
+      let resolvedStoreId: string | null = null;
+      let resolvedOfferingId: string | null = null;
+      let resolvedStoreName: string | null = null;
+      let resolvedStoreBranch: string | null = null;
+      let resolvedCharge: string | typeof service.serviceCharge = service.serviceCharge;
+
+      if (input.storeServiceOfferingId) {
+        const offering = await storeRepository.findServiceOfferingById(
+          input.storeServiceOfferingId,
+          tx,
+        );
+        if (!offering || offering.serviceId !== service.id) {
+          throw new ConflictError(
+            "Selected Store service offering is invalid. Please refresh and select another option.",
+          );
+        }
+        const evaluated = evaluateServiceOffering({
+          candidate: {
+            offeringId: offering.id,
+            storeId: offering.storeId,
+            storeCode: offering.store.code,
+            storeName: offering.store.name,
+            branchArea: offering.store.branchArea,
+            storeStatus: offering.store.status,
+            storePrice: offering.storePrice.toString(),
+            isAvailable: offering.isAvailable,
+            isActive: offering.isActive,
+          },
+          serviceActive: service.isActive,
+        });
+        if (!evaluated) {
+          throw new ConflictError(
+            "Selected Store service offering is no longer available. Please refresh and select another Store.",
+          );
+        }
+        resolvedStoreId = evaluated.storeId;
+        resolvedOfferingId = evaluated.offeringId;
+        resolvedStoreName = evaluated.storeName;
+        resolvedStoreBranch = evaluated.branchArea;
+        resolvedCharge = evaluated.storePriceFormatted;
+      } else {
+        const offerings = await storeRepository.listServiceOfferingsForService(service.id, tx);
+        if (offerings.length > 0) {
+          const { bestOffer } = selectBestAndSortedServiceOffers({
+            candidates: offerings.map((o) => ({
+              offeringId: o.id,
+              storeId: o.storeId,
+              storeCode: o.store.code,
+              storeName: o.store.name,
+              branchArea: o.store.branchArea,
+              storeStatus: o.store.status,
+              storePrice: o.storePrice.toString(),
+              isAvailable: o.isAvailable,
+              isActive: o.isActive,
+            })),
+            serviceActive: service.isActive,
+          });
+          if (!bestOffer) {
+            throw new BusinessRuleError("No eligible Store service offering is currently available");
+          }
+          resolvedStoreId = bestOffer.storeId;
+          resolvedOfferingId = bestOffer.offeringId;
+          resolvedStoreName = bestOffer.storeName;
+          resolvedStoreBranch = bestOffer.branchArea;
+          resolvedCharge = bestOffer.storePriceFormatted;
+        }
+      }
+
       const reference = await generateUniqueReference("ZA-BK", tx, now);
       const addressSnapshot = buildAddressSnapshot(address);
 
@@ -140,8 +219,12 @@ export class BookingService {
           customerId,
           serviceId: service.id,
           addressId: address.id,
+          storeId: resolvedStoreId,
+          storeServiceOfferingId: resolvedOfferingId,
+          storeNameSnapshot: resolvedStoreName,
+          storeBranchSnapshot: resolvedStoreBranch,
           serviceNameSnapshot: service.name,
-          serviceChargeSnapshot: service.serviceCharge,
+          serviceChargeSnapshot: resolvedCharge,
           preferredDate,
           preferredTime,
           addressSnapshot: addressSnapshot as unknown as Prisma.InputJsonValue,

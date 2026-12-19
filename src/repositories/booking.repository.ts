@@ -43,6 +43,10 @@ export class BookingRepository {
       customerId: string;
       serviceId: string;
       addressId: string;
+      storeId?: string | null;
+      storeServiceOfferingId?: string | null;
+      storeNameSnapshot?: string | null;
+      storeBranchSnapshot?: string | null;
       serviceNameSnapshot: string;
       serviceChargeSnapshot: Prisma.Decimal | string | number;
       preferredDate: Date;

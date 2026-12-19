@@ -44,6 +44,10 @@ export class PurchaseRepository {
       productId: string;
       addressId: string;
       recurringOrderId?: string | null;
+      storeId?: string | null;
+      storeProductOfferingId?: string | null;
+      storeNameSnapshot?: string | null;
+      storeBranchSnapshot?: string | null;
       productNameSnapshot: string;
       unitSnapshot: string;
       quantity: Prisma.Decimal | string | number;

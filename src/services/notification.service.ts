@@ -72,6 +72,11 @@ const NOTIFICATION_PREFERENCE_MAP: Record<NotificationType, NotificationPreferen
   [NotificationType.CUSTOM_REQUEST_CANCELLATION_DECLINED]: "customRequestUpdates",
   [NotificationType.PROMOTIONAL_OFFER]: "promotionalNotifications",
   [NotificationType.GENERAL_ANNOUNCEMENT]: "generalAnnouncements",
+  [NotificationType.STORE_PRICE_APPROVAL_REQUIRED]: "purchaseUpdates",
+  [NotificationType.STORE_PRICE_APPROVAL_RESOLVED]: "purchaseUpdates",
+  [NotificationType.STORE_SOURCE_CHANGED]: "purchaseUpdates",
+  [NotificationType.STORE_MEMBERSHIP_REMOVAL_COMPLETED]: "recurringOrderUpdates",
+  [NotificationType.STORE_MEMBERSHIP_REMOVAL_BLOCKED]: "recurringOrderUpdates",
 };
 
 function toNotificationDto(n: Notification): NotificationDto {

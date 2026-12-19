@@ -1339,6 +1339,53 @@ export function generateOpenApiDocument() {
     },
   });
 
+  // --------------------------------------------------------------------------
+  // Store Ecosystem (Customer + Internal Ops)
+  // --------------------------------------------------------------------------
+  const storePathRoutes: Array<{
+    method: "get" | "post" | "put" | "patch";
+    path: string;
+    tag: string;
+    summary: string;
+    secured?: boolean;
+  }> = [
+    { method: "get", path: "/api/v1/stores/qr/{identifier}", tag: "Stores", summary: "Resolve Store QR preview" },
+    { method: "get", path: "/api/v1/customers/me/stores", tag: "Stores", summary: "List customer Store memberships", secured: true },
+    { method: "post", path: "/api/v1/customers/me/stores", tag: "Stores", summary: "Join Store via QR identifier", secured: true },
+    { method: "get", path: "/api/v1/customers/me/stores/{storeId}/removal-impact", tag: "Stores", summary: "Get Store removal impact on recurring orders", secured: true },
+    { method: "post", path: "/api/v1/customers/me/stores/{storeId}/leave", tag: "Stores", summary: "Leave Store with per-schedule decisions", secured: true },
+    { method: "get", path: "/api/v1/customers/me/price-approvals", tag: "Price Approvals", summary: "List customer price approvals", secured: true },
+    { method: "get", path: "/api/v1/customers/me/price-approvals/{approvalId}", tag: "Price Approvals", summary: "Get price approval detail", secured: true },
+    { method: "post", path: "/api/v1/customers/me/price-approvals/{approvalId}/decision", tag: "Price Approvals", summary: "Approve or reject price proposal", secured: true },
+    { method: "get", path: "/api/v1/internal/stores", tag: "Internal Store Ops", summary: "List all Stores (internal)" },
+    { method: "post", path: "/api/v1/internal/stores", tag: "Internal Store Ops", summary: "Create Store (internal)" },
+    { method: "get", path: "/api/v1/internal/stores/{storeId}", tag: "Internal Store Ops", summary: "Get Store (internal)" },
+    { method: "patch", path: "/api/v1/internal/stores/{storeId}", tag: "Internal Store Ops", summary: "Update Store (internal)" },
+    { method: "put", path: "/api/v1/internal/stores/{storeId}/product-offerings/{productId}", tag: "Internal Store Ops", summary: "Upsert Store product offering (internal)" },
+    { method: "put", path: "/api/v1/internal/stores/{storeId}/service-offerings/{serviceId}", tag: "Internal Store Ops", summary: "Upsert Store service offering (internal)" },
+    { method: "post", path: "/api/v1/internal/orders/source-change", tag: "Internal Store Ops", summary: "Initiate alternative sourcing (internal)" },
+    { method: "post", path: "/api/v1/internal/orders/{orderType}/{id}/status", tag: "Internal Store Ops", summary: "Update order status with fulfilment safety checks (internal)" },
+    { method: "post", path: "/api/v1/internal/recurring-orders/cancellation-requests/{id}/review", tag: "Internal Store Ops", summary: "Review recurring cancellation & resolve pending removal (internal)" },
+    { method: "post", path: "/api/v1/internal/recurring-orders/deliveries/{purchaseId}/revalidate", tag: "Internal Store Ops", summary: "Revalidate recurring delivery sourcing (internal)" },
+  ];
+
+  for (const r of storePathRoutes) {
+    registry.registerPath({
+      method: r.method,
+      path: r.path,
+      tags: [r.tag],
+      summary: r.summary,
+      ...(r.secured ? { security: bearerSecurity } : {}),
+      responses: {
+        200: {
+          description: r.summary,
+          content: { "application/json": { schema: successEnvelopeSchema(genericObjectSchema) } },
+        },
+        ...standardErrorResponses([400, 401, 404, 409, 422]),
+      },
+    });
+  }
+
   const generator = new OpenApiGeneratorV31(registry.definitions);
   return generator.generateDocument({
     openapi: "3.1.0",

@@ -19,6 +19,7 @@ const recurringOrderInclude = {
       isActive: true,
       isAvailable: true,
       price: true,
+      mrp: true,
       unit: true,
       quantityModel: true,
       quantityIncrement: true,
@@ -49,7 +50,11 @@ const recurringOrderInclude = {
       reference: true,
       deliveryDate: true,
       deliverySlot: true,
+      unitPriceSnapshot: true,
       totalPriceSnapshot: true,
+      storeId: true,
+      storeNameSnapshot: true,
+      storeBranchSnapshot: true,
       status: true,
     },
   },
@@ -73,6 +78,9 @@ export class RecurringOrderRepository {
       customerId: string;
       productId: string;
       addressId: string;
+      preferredStoreId?: string | null;
+      preferredStoreProductOfferingId?: string | null;
+      preferredStoreNameSnapshot?: string | null;
       unitSnapshot: string;
       quantity: Prisma.Decimal | string | number;
       frequency: RecurrenceFrequency;

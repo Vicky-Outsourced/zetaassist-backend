@@ -31,7 +31,6 @@ export const CANCELLABLE_PURCHASE_STATUSES: PurchaseStatus[] = [
   PurchaseStatus.SUBMITTED,
   PurchaseStatus.PENDING_CONFIRMATION,
   PurchaseStatus.CONFIRMED,
-  PurchaseStatus.OUT_FOR_DELIVERY,
 ];
 
 export function isPurchaseCancellable(status: PurchaseStatus): boolean {

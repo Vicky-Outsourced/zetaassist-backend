@@ -6,6 +6,11 @@ import {
 } from "@/domain/delivery-rules";
 import { calculateExactInrTotal, validateProductQuantity } from "@/domain/quantity-and-pricing";
 import {
+  evaluateProductOffering,
+  getEffectiveConnectedStoreIds,
+  selectBestAndSortedProductOffers,
+} from "@/domain/store-pricing";
+import {
   expandRecurrenceOccurrences,
   parseRecurrenceDateRangeIst,
   validateRecurrenceArrays,
@@ -28,6 +33,7 @@ import {
   type RecurrenceFrequency,
   type RecurringOrderCancellationRequest,
   RecurringOrderStatus,
+  StoreMembershipStatus,
 } from "@/generated/prisma/client";
 import type { PublicImageDto } from "@/integrations/images/image-processor.interface";
 import { getImageProcessor } from "@/integrations/images/imgproxy.adapter";
@@ -38,6 +44,8 @@ import { customerRepository } from "@/repositories/customer.repository";
 import { type PrismaTransactionClient, prisma } from "@/repositories/prisma";
 import { purchaseRepository } from "@/repositories/purchase.repository";
 import { recurringOrderRepository } from "@/repositories/recurring-order.repository";
+import { storeMembershipRepository } from "@/repositories/store-membership.repository";
+import { storeRepository } from "@/repositories/store.repository";
 import { notificationService } from "@/services/notification.service";
 import { buildPaginationMeta } from "@/utils/pagination";
 import { generateUniqueReference } from "@/utils/reference-generator";
@@ -54,7 +62,11 @@ export interface RecurringDeliverySummaryDto {
   reference: string;
   deliveryDate: string;
   deliverySlot: string | null;
+  unitPrice: number;
   totalAmount: number;
+  storeId: string | null;
+  storeName: string | null;
+  storeBranch: string | null;
   status: PurchaseStatus;
 }
 
@@ -81,6 +93,8 @@ export interface RecurringOrderDto {
   deliveryDates: number[];
   deliverySlot: string | null;
   isPerishable: boolean;
+  preferredStoreId: string | null;
+  preferredStoreName: string | null;
   productImage: PublicImageDto | null;
   addressSnapshot: unknown;
   latitude: number;
@@ -126,6 +140,8 @@ function toRecurringOrderDto(
     deliveryDates: order.deliveryDates,
     deliverySlot: order.deliverySlot ? DELIVERY_SLOT_DISPLAY_MAP[order.deliverySlot] : null,
     isPerishable: order.product.isPerishable,
+    preferredStoreId: order.preferredStoreId,
+    preferredStoreName: order.preferredStoreNameSnapshot,
     productImage: imageProcessor.toPublicImageDto(firstImage),
     addressSnapshot: order.addressSnapshot,
     latitude: Number(order.latitude),
@@ -136,7 +152,11 @@ function toRecurringOrderDto(
       reference: d.reference,
       deliveryDate: d.deliveryDate.toISOString().slice(0, 10),
       deliverySlot: d.deliverySlot ? DELIVERY_SLOT_DISPLAY_MAP[d.deliverySlot] : null,
+      unitPrice: Number(d.unitPriceSnapshot),
       totalAmount: Number(d.totalPriceSnapshot),
+      storeId: d.storeId,
+      storeName: d.storeNameSnapshot,
+      storeBranch: d.storeBranchSnapshot,
       status: d.status,
     })),
     cancellationRequest: latestCancellation ? toCancellationDto(latestCancellation) : null,
@@ -183,9 +203,87 @@ async function generateEligibleDeliveriesInTx(params: {
     return { generatedCount: 0, skippedCount: occurrences.length };
   }
 
+  const [activeStoreIds, excludedStoreIds] = await Promise.all([
+    storeMembershipRepository.findActiveStoreIdsForCustomer(order.customerId, tx),
+    storeMembershipRepository.findExcludedStoreIdsForSchedule(order.id, tx),
+  ]);
+  const effectiveConnectedStoreIds = getEffectiveConnectedStoreIds(
+    activeStoreIds,
+    excludedStoreIds,
+  );
+
+  let resolvedStoreId: string | null = null;
+  let resolvedOfferingId: string | null = null;
+  let resolvedStoreName: string | null = null;
+  let resolvedStoreBranch: string | null = null;
+  let resolvedUnitPrice = product.price.toString();
+
+  if (order.preferredStoreProductOfferingId) {
+    const preferredOffering = await storeRepository.findProductOfferingById(
+      order.preferredStoreProductOfferingId,
+      tx,
+    );
+    if (preferredOffering && preferredOffering.productId === product.id) {
+      const evaluated = evaluateProductOffering({
+        candidate: {
+          offeringId: preferredOffering.id,
+          storeId: preferredOffering.storeId,
+          storeCode: preferredOffering.store.code,
+          storeName: preferredOffering.store.name,
+          branchArea: preferredOffering.store.branchArea,
+          storeStatus: preferredOffering.store.status,
+          basePrice: preferredOffering.basePrice.toString(),
+          isAvailable: preferredOffering.isAvailable,
+          isActive: preferredOffering.isActive,
+        },
+        productMrp: product.mrp !== null ? product.mrp.toString() : null,
+        connectedStoreIds: effectiveConnectedStoreIds,
+        productActive: product.isActive,
+        productAvailable: product.isAvailable,
+      });
+      if (evaluated) {
+        resolvedStoreId = evaluated.storeId;
+        resolvedOfferingId = evaluated.offeringId;
+        resolvedStoreName = evaluated.storeName;
+        resolvedStoreBranch = evaluated.branchArea;
+        resolvedUnitPrice = evaluated.customerPriceFormatted;
+      }
+    }
+  }
+
+  if (!resolvedOfferingId) {
+    const offerings = await storeRepository.listProductOfferingsForProduct(product.id, tx);
+    if (offerings.length > 0) {
+      const { bestOffer } = selectBestAndSortedProductOffers({
+        candidates: offerings.map((o) => ({
+          offeringId: o.id,
+          storeId: o.storeId,
+          storeCode: o.store.code,
+          storeName: o.store.name,
+          branchArea: o.store.branchArea,
+          storeStatus: o.store.status,
+          basePrice: o.basePrice.toString(),
+          isAvailable: o.isAvailable,
+          isActive: o.isActive,
+        })),
+        productMrp: product.mrp !== null ? product.mrp.toString() : null,
+        connectedStoreIds: effectiveConnectedStoreIds,
+        productActive: product.isActive,
+        productAvailable: product.isAvailable,
+      });
+      if (bestOffer) {
+        resolvedStoreId = bestOffer.storeId;
+        resolvedOfferingId = bestOffer.offeringId;
+        resolvedStoreName = bestOffer.storeName;
+        resolvedStoreBranch = bestOffer.branchArea;
+        resolvedUnitPrice = bestOffer.customerPriceFormatted;
+      }
+    }
+  }
+
   const { unitPriceFormatted, totalPriceFormatted } = calculateExactInrTotal({
     quantityMilli: validatedQty.quantityMilli,
-    unitPrice: product.price.toString(),
+    unitPrice: resolvedUnitPrice,
   });
 
   const existingDates = await recurringOrderRepository.listExistingDeliveryDateIsos(order.id, tx);
@@ -228,6 +326,10 @@ async function generateEligibleDeliveriesInTx(params: {
         productId: order.productId,
         addressId: order.addressId!,
         recurringOrderId: order.id,
+        storeId: resolvedStoreId,
+        storeProductOfferingId: resolvedOfferingId,
+        storeNameSnapshot: resolvedStoreName,
+        storeBranchSnapshot: resolvedStoreBranch,
         productNameSnapshot: product.name,
         unitSnapshot: order.unitSnapshot,
         quantity: validatedQty.quantityFormatted,
@@ -353,6 +455,58 @@ export class RecurringOrderService {
         throw new NotFoundError("Address not found");
       }
 
+      let preferredStoreId: string | null = null;
+      let preferredStoreOfferingId: string | null = null;
+      let preferredStoreName: string | null = null;
+
+      if (input.preferredStoreProductOfferingId) {
+        const offering = await storeRepository.findProductOfferingById(
+          input.preferredStoreProductOfferingId,
+          tx,
+        );
+        if (!offering || offering.productId !== product.id) {
+          throw new ConflictError("Selected preferred Store offering is invalid for this product");
+        }
+        await storeMembershipRepository.lockCustomerStoreScope(customerId, offering.storeId, tx);
+        const membership = await storeMembershipRepository.findByCustomerAndStore(
+          customerId,
+          offering.storeId,
+          tx,
+        );
+        if (membership?.status === StoreMembershipStatus.REMOVAL_PENDING) {
+          throw new ConflictError(
+            "Store removal is currently in progress for this Store. Please retry after removal completes or select another Store.",
+          );
+        }
+        const activeIds = await storeMembershipRepository.findActiveStoreIdsForCustomer(
+          customerId,
+          tx,
+        );
+        const evaluated = evaluateProductOffering({
+          candidate: {
+            offeringId: offering.id,
+            storeId: offering.storeId,
+            storeCode: offering.store.code,
+            storeName: offering.store.name,
+            branchArea: offering.store.branchArea,
+            storeStatus: offering.store.status,
+            basePrice: offering.basePrice.toString(),
+            isAvailable: offering.isAvailable,
+            isActive: offering.isActive,
+          },
+          productMrp: product.mrp !== null ? product.mrp.toString() : null,
+          connectedStoreIds: activeIds,
+          productActive: product.isActive,
+          productAvailable: product.isAvailable,
+        });
+        if (!evaluated) {
+          throw new ConflictError("Selected preferred Store offering is no longer available");
+        }
+        preferredStoreId = evaluated.storeId;
+        preferredStoreOfferingId = evaluated.offeringId;
+        preferredStoreName = evaluated.storeName;
+      }
+
       const reference = await generateUniqueReference("ZA-RO", tx, now);
       const addressSnapshot = buildAddressSnapshot(address);
 
@@ -362,6 +516,9 @@ export class RecurringOrderService {
           customerId,
           productId: product.id,
           addressId: address.id,
+          preferredStoreId,
+          preferredStoreProductOfferingId: preferredStoreOfferingId,
+          preferredStoreNameSnapshot: preferredStoreName,
           unitSnapshot: product.unit,
           quantity: validatedQty.quantityFormatted,
           frequency: input.frequency,
@@ -662,7 +819,11 @@ export class RecurringOrderService {
       reference: d.reference,
       deliveryDate: d.deliveryDate.toISOString().slice(0, 10),
       deliverySlot: d.deliverySlot ? DELIVERY_SLOT_DISPLAY_MAP[d.deliverySlot] : null,
+      unitPrice: Number(d.unitPriceSnapshot),
       totalAmount: Number(d.totalPriceSnapshot),
+      storeId: d.storeId,
+      storeName: d.storeNameSnapshot,
+      storeBranch: d.storeBranchSnapshot,
       status: d.status,
     }));
 

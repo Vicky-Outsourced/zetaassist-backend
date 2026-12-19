@@ -6,6 +6,7 @@ import { uuidSchema } from "@/validations/common.schema";
 export const createBookingSchema = z
   .object({
     serviceId: uuidSchema,
+    storeServiceOfferingId: uuidSchema.optional(),
     preferredDate: z
       .string()
       .trim()

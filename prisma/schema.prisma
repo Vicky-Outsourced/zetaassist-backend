@@ -133,6 +133,11 @@ enum NotificationType {
   CUSTOM_REQUEST_CANCELLATION_DECLINED
   PROMOTIONAL_OFFER
   GENERAL_ANNOUNCEMENT
+  STORE_PRICE_APPROVAL_REQUIRED
+  STORE_PRICE_APPROVAL_RESOLVED
+  STORE_SOURCE_CHANGED
+  STORE_MEMBERSHIP_REMOVAL_COMPLETED
+  STORE_MEMBERSHIP_REMOVAL_BLOCKED
 }
 
 enum NotificationRelatedType {
@@ -142,6 +147,49 @@ enum NotificationRelatedType {
   CUSTOM_REQUEST
   OFFER
   GENERAL
+  PRICE_APPROVAL
+}
+
+enum StoreStatus {
+  ACTIVE
+  INACTIVE
+  TEMPORARILY_CLOSED
+  DRAFT
+}
+
+enum StoreMembershipStatus {
+  ACTIVE
+  REMOVAL_PENDING
+  REMOVED
+}
+
+enum StoreRemovalRequestStatus {
+  PENDING
+  COMPLETED
+  DECLINED_BLOCKED
+}
+
+enum StoreLeaveScheduleAction {
+  CONTINUE
+  REQUEST_CANCELLATION
+}
+
+enum StorePriceApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+enum StorePriceApprovalScope {
+  PURCHASE
+  BOOKING
+  RECURRING_DELIVERY
+}
+
+enum StoreSourceChangeType {
+  SAME_OR_LOWER_AUTO
+  HIGHER_APPROVED
 }
 
 enum FaqCategory {
@@ -202,6 +250,8 @@ model Customer {
   customRequests       CustomRequest[]
   notifications        Notification[]
   notificationSettings NotificationSettings?
+  storeMemberships     CustomerStoreMembership[]
+  storePriceApprovals  StorePriceApproval[]
 
   @@index([deletedAt])
   @@map("customers")
@@ -287,11 +337,12 @@ model Service {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  category ServiceCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  images   ServiceImage[]
-  bookings Booking[]
-  offers   OfferService[]
-  banners  PromotionalBanner[]
+  category       ServiceCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images         ServiceImage[]
+  bookings       Booking[]
+  offers         OfferService[]
+  banners        PromotionalBanner[]
+  storeOfferings StoreServiceOffering[]
 
   @@index([categoryId, isActive])
   @@index([isActive, isFeatured])
@@ -316,29 +367,38 @@ model ServiceImage {
 // ============================================================================
 
 model Booking {
-  id                    String        @id @default(uuid()) @db.Uuid
-  reference             String        @unique
-  customerId            String        @map("customer_id") @db.Uuid
-  serviceId             String        @map("service_id") @db.Uuid
-  addressId             String?       @map("address_id") @db.Uuid
-  serviceNameSnapshot   String        @map("service_name_snapshot")
-  serviceChargeSnapshot Decimal       @map("service_charge_snapshot") @db.Decimal(10, 2)
-  preferredDate         DateTime      @map("preferred_date") @db.Date
-  preferredTime         String?       @map("preferred_time")
-  addressSnapshot       Json          @map("address_snapshot")
-  latitude              Decimal       @db.Decimal(9, 6)
-  longitude             Decimal       @db.Decimal(9, 6)
-  status                BookingStatus @default(PENDING_CONFIRMATION)
-  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                     String        @id @default(uuid()) @db.Uuid
+  reference              String        @unique
+  customerId             String        @map("customer_id") @db.Uuid
+  serviceId              String        @map("service_id") @db.Uuid
+  addressId              String?       @map("address_id") @db.Uuid
+  storeId                String?       @map("store_id") @db.Uuid
+  storeServiceOfferingId String?       @map("store_service_offering_id") @db.Uuid
+  storeNameSnapshot      String?       @map("store_name_snapshot")
+  storeBranchSnapshot    String?       @map("store_branch_snapshot")
+  serviceNameSnapshot    String        @map("service_name_snapshot")
+  serviceChargeSnapshot  Decimal       @map("service_charge_snapshot") @db.Decimal(10, 2)
+  preferredDate          DateTime      @map("preferred_date") @db.Date
+  preferredTime          String?       @map("preferred_time")
+  addressSnapshot        Json          @map("address_snapshot")
+  latitude               Decimal       @db.Decimal(9, 6)
+  longitude              Decimal       @db.Decimal(9, 6)
+  status                 BookingStatus @default(PENDING_CONFIRMATION)
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer             Customer                     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   service              Service                      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   address              CustomerAddress?             @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  store                Store?                       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  storeServiceOffering StoreServiceOffering?        @relation(fields: [storeServiceOfferingId], references: [id], onDelete: Restrict)
   cancellationRequests BookingCancellationRequest[]
+  storePriceApprovals  StorePriceApproval[]
+  storeSourceChanges   StoreSourceChange[]
 
   @@index([customerId, status, createdAt(sort: Desc)])
   @@index([addressId, status])
+  @@index([storeId, status])
   @@map("bookings")
 }
 
@@ -385,6 +445,7 @@ model Product {
   name              String
   description       String
   price             Decimal               @db.Decimal(10, 2)
+  mrp               Decimal?              @db.Decimal(10, 2)
   unit              String
   quantityModel     QuantityModel         @map("quantity_model")
   quantityIncrement Decimal               @map("quantity_increment") @db.Decimal(10, 3)
@@ -398,12 +459,13 @@ model Product {
   createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  category        ProductCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category        ProductCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   images          ProductImage[]
   purchases       Purchase[]
   recurringOrders RecurringOrder[]
   offers          OfferProduct[]
   banners         PromotionalBanner[]
+  storeOfferings  StoreProductOffering[]
 
   @@index([categoryId, isActive, isAvailable])
   @@index([isActive, price])
@@ -428,34 +490,42 @@ model ProductImage {
 // ============================================================================
 
 model RecurringOrder {
-  id              String               @id @default(uuid()) @db.Uuid
-  reference       String               @unique
-  customerId      String               @map("customer_id") @db.Uuid
-  productId       String               @map("product_id") @db.Uuid
-  addressId       String?              @map("address_id") @db.Uuid
-  unitSnapshot    String               @map("unit_snapshot")
-  quantity        Decimal              @db.Decimal(10, 3)
-  frequency       RecurrenceFrequency
-  startDate       DateTime             @map("start_date") @db.Date
-  endDate         DateTime             @map("end_date") @db.Date
-  deliveryDays    DayOfWeek[]          @map("delivery_days")
-  deliveryDates   Int[]                @map("delivery_dates")
-  deliverySlot    DeliverySlot?        @map("delivery_slot")
-  addressSnapshot Json                 @map("address_snapshot")
-  latitude        Decimal              @db.Decimal(9, 6)
-  longitude       Decimal              @db.Decimal(9, 6)
-  status          RecurringOrderStatus @default(ACTIVE)
-  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                              String               @id @default(uuid()) @db.Uuid
+  reference                       String               @unique
+  customerId                      String               @map("customer_id") @db.Uuid
+  productId                       String               @map("product_id") @db.Uuid
+  addressId                       String?              @map("address_id") @db.Uuid
+  preferredStoreId                String?              @map("preferred_store_id") @db.Uuid
+  preferredStoreProductOfferingId String?              @map("preferred_store_product_offering_id") @db.Uuid
+  preferredStoreNameSnapshot      String?              @map("preferred_store_name_snapshot")
+  unitSnapshot                    String               @map("unit_snapshot")
+  quantity                        Decimal              @db.Decimal(10, 3)
+  frequency                       RecurrenceFrequency
+  startDate                       DateTime             @map("start_date") @db.Date
+  endDate                         DateTime             @map("end_date") @db.Date
+  deliveryDays                    DayOfWeek[]          @map("delivery_days")
+  deliveryDates                   Int[]                @map("delivery_dates")
+  deliverySlot                    DeliverySlot?        @map("delivery_slot")
+  addressSnapshot                 Json                 @map("address_snapshot")
+  latitude                        Decimal              @db.Decimal(9, 6)
+  longitude                       Decimal              @db.Decimal(9, 6)
+  status                          RecurringOrderStatus @default(ACTIVE)
+  createdAt                       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  customer             Customer                            @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  product              Product                             @relation(fields: [productId], references: [id], onDelete: Restrict)
-  address              CustomerAddress?                    @relation(fields: [addressId], references: [id], onDelete: SetNull)
-  deliveries           Purchase[]
-  cancellationRequests RecurringOrderCancellationRequest[]
+  customer                      Customer                               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  product                       Product                                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  address                       CustomerAddress?                       @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  preferredStore                Store?                                 @relation(fields: [preferredStoreId], references: [id], onDelete: Restrict)
+  preferredStoreProductOffering StoreProductOffering?                  @relation(fields: [preferredStoreProductOfferingId], references: [id], onDelete: Restrict)
+  deliveries                    Purchase[]
+  cancellationRequests          RecurringOrderCancellationRequest[]
+  leaveScheduleChoices          StoreMembershipLeaveScheduleChoice[]
+  storePricingExclusions        RecurringOrderStorePricingExclusion[]
 
   @@index([customerId, status, createdAt(sort: Desc)])
   @@index([addressId, status])
+  @@index([preferredStoreId, status])
   @@map("recurring_orders")
 }
 
@@ -467,43 +537,53 @@ model RecurringOrderCancellationRequest {
   createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
   reviewedAt       DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
 
-  recurringOrder RecurringOrder @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+  recurringOrder       RecurringOrder                       @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+  leaveScheduleChoices StoreMembershipLeaveScheduleChoice[]
 
   @@index([recurringOrderId, status])
   @@map("recurring_order_cancellation_requests")
 }
 
 model Purchase {
-  id                  String         @id @default(uuid()) @db.Uuid
-  reference           String         @unique
-  customerId          String         @map("customer_id") @db.Uuid
-  productId           String         @map("product_id") @db.Uuid
-  addressId           String?        @map("address_id") @db.Uuid
-  recurringOrderId    String?        @map("recurring_order_id") @db.Uuid
-  productNameSnapshot String         @map("product_name_snapshot")
-  unitSnapshot        String         @map("unit_snapshot")
-  quantity            Decimal        @db.Decimal(10, 3)
-  unitPriceSnapshot   Decimal        @map("unit_price_snapshot") @db.Decimal(10, 2)
-  totalPriceSnapshot  Decimal        @map("total_price_snapshot") @db.Decimal(10, 2)
-  addressSnapshot     Json           @map("address_snapshot")
-  latitude            Decimal        @db.Decimal(9, 6)
-  longitude           Decimal        @db.Decimal(9, 6)
-  deliveryDate        DateTime       @map("delivery_date") @db.Date
-  deliverySlot        DeliverySlot?  @map("delivery_slot")
-  status              PurchaseStatus @default(PENDING_CONFIRMATION)
-  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                     String         @id @default(uuid()) @db.Uuid
+  reference              String         @unique
+  customerId             String         @map("customer_id") @db.Uuid
+  productId              String         @map("product_id") @db.Uuid
+  addressId              String?        @map("address_id") @db.Uuid
+  recurringOrderId       String?        @map("recurring_order_id") @db.Uuid
+  storeId                String?        @map("store_id") @db.Uuid
+  storeProductOfferingId String?        @map("store_product_offering_id") @db.Uuid
+  storeNameSnapshot      String?        @map("store_name_snapshot")
+  storeBranchSnapshot    String?        @map("store_branch_snapshot")
+  productNameSnapshot    String         @map("product_name_snapshot")
+  unitSnapshot           String         @map("unit_snapshot")
+  quantity               Decimal        @db.Decimal(10, 3)
+  unitPriceSnapshot      Decimal        @map("unit_price_snapshot") @db.Decimal(10, 2)
+  totalPriceSnapshot     Decimal        @map("total_price_snapshot") @db.Decimal(10, 2)
+  addressSnapshot        Json           @map("address_snapshot")
+  latitude               Decimal        @db.Decimal(9, 6)
+  longitude              Decimal        @db.Decimal(9, 6)
+  deliveryDate           DateTime       @map("delivery_date") @db.Date
+  deliverySlot           DeliverySlot?  @map("delivery_slot")
+  status                 PurchaseStatus @default(PENDING_CONFIRMATION)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer             Customer                      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   product              Product                       @relation(fields: [productId], references: [id], onDelete: Restrict)
   address              CustomerAddress?              @relation(fields: [addressId], references: [id], onDelete: SetNull)
   recurringOrder       RecurringOrder?               @relation(fields: [recurringOrderId], references: [id], onDelete: Restrict)
+  store                Store?                        @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  storeProductOffering StoreProductOffering?         @relation(fields: [storeProductOfferingId], references: [id], onDelete: Restrict)
   cancellationRequests PurchaseCancellationRequest[]
+  storePriceApprovals  StorePriceApproval[]
+  storeSourceChanges   StoreSourceChange[]
 
   @@index([customerId, status, createdAt(sort: Desc)])
   @@index([recurringOrderId, deliveryDate])
   @@index([deliveryDate, status])
   @@index([addressId, status])
+  @@index([storeId, status])
   @@map("purchases")
 }
 
@@ -740,4 +820,225 @@ model ReferenceSequence {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("reference_sequences")
+}
+
+// ============================================================================
+// 11.13 Store Ecosystem (PRD Section 21)
+// ============================================================================
+
+model Store {
+  id           String      @id @default(uuid()) @db.Uuid
+  code         String      @unique
+  name         String
+  branchArea   String      @map("branch_area")
+  qrIdentifier String      @unique @map("qr_identifier")
+  status       StoreStatus @default(DRAFT)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships                  CustomerStoreMembership[]
+  productOfferings             StoreProductOffering[]
+  serviceOfferings             StoreServiceOffering[]
+  purchases                    Purchase[]
+  bookings                     Booking[]
+  preferredRecurringOrders     RecurringOrder[]
+  recurringPricingExclusions   RecurringOrderStorePricingExclusion[]
+  originalStorePriceApprovals  StorePriceApproval[]                  @relation("ApprovalOriginalStore")
+  proposedStorePriceApprovals  StorePriceApproval[]                  @relation("ApprovalProposedStore")
+  previousStoreSourceChanges   StoreSourceChange[]                   @relation("SourceChangePreviousStore")
+  newStoreSourceChanges        StoreSourceChange[]                   @relation("SourceChangeNewStore")
+
+  @@index([status])
+  @@map("stores")
+}
+
+model CustomerStoreMembership {
+  id         String                @id @default(uuid()) @db.Uuid
+  customerId String                @map("customer_id") @db.Uuid
+  storeId    String                @map("store_id") @db.Uuid
+  status     StoreMembershipStatus @default(ACTIVE)
+  joinedAt   DateTime              @default(now()) @map("joined_at") @db.Timestamptz(3)
+  removedAt  DateTime?             @map("removed_at") @db.Timestamptz(3)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer        Customer                        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  store           Store                           @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  removalRequests StoreMembershipRemovalRequest[]
+
+  @@unique([customerId, storeId])
+  @@index([customerId, status])
+  @@map("customer_store_memberships")
+}
+
+model StoreMembershipRemovalRequest {
+  id           String                    @id @default(uuid()) @db.Uuid
+  membershipId String                    @map("membership_id") @db.Uuid
+  status       StoreRemovalRequestStatus @default(PENDING)
+  createdAt    DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt   DateTime?                 @map("resolved_at") @db.Timestamptz(3)
+
+  membership      CustomerStoreMembership            @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  scheduleChoices StoreMembershipLeaveScheduleChoice[]
+
+  @@index([membershipId, status])
+  @@map("store_membership_removal_requests")
+}
+
+model StoreMembershipLeaveScheduleChoice {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  removalRequestId      String                   @map("removal_request_id") @db.Uuid
+  recurringOrderId      String                   @map("recurring_order_id") @db.Uuid
+  cancellationRequestId String?                  @map("cancellation_request_id") @db.Uuid
+  action                StoreLeaveScheduleAction
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  removalRequest      StoreMembershipRemovalRequest      @relation(fields: [removalRequestId], references: [id], onDelete: Cascade)
+  recurringOrder      RecurringOrder                     @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+  cancellationRequest RecurringOrderCancellationRequest? @relation(fields: [cancellationRequestId], references: [id], onDelete: SetNull)
+
+  @@unique([removalRequestId, recurringOrderId])
+  @@index([cancellationRequestId])
+  @@map("store_membership_leave_schedule_choices")
+}
+
+model RecurringOrderStorePricingExclusion {
+  id               String   @id @default(uuid()) @db.Uuid
+  recurringOrderId String   @map("recurring_order_id") @db.Uuid
+  storeId          String   @map("store_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  recurringOrder RecurringOrder @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+  store          Store          @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@unique([recurringOrderId, storeId])
+  @@map("recurring_order_store_pricing_exclusions")
+}
+
+model StoreProductOffering {
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  basePrice   Decimal  @map("base_price") @db.Decimal(10, 2)
+  isAvailable Boolean  @default(true) @map("is_available")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  store                     Store                 @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product                   Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  purchases                 Purchase[]
+  preferredRecurringOrders  RecurringOrder[]
+  proposedPriceApprovals    StorePriceApproval[]  @relation("ApprovalProposedProductOffering")
+  previousSourceChanges     StoreSourceChange[]   @relation("SourceChangePreviousProductOffering")
+  newSourceChanges          StoreSourceChange[]   @relation("SourceChangeNewProductOffering")
+
+  @@unique([storeId, productId])
+  @@index([productId, isActive, isAvailable])
+  @@map("store_product_offerings")
+}
+
+model StoreServiceOffering {
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  serviceId   String   @map("service_id") @db.Uuid
+  storePrice  Decimal  @map("store_price") @db.Decimal(10, 2)
+  isAvailable Boolean  @default(true) @map("is_available")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  store                  Store                @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  service                Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  bookings               Booking[]
+  proposedPriceApprovals StorePriceApproval[] @relation("ApprovalProposedServiceOffering")
+  previousSourceChanges  StoreSourceChange[]  @relation("SourceChangePreviousServiceOffering")
+  newSourceChanges       StoreSourceChange[]  @relation("SourceChangeNewServiceOffering")
+
+  @@unique([storeId, serviceId])
+  @@index([serviceId, isActive, isAvailable])
+  @@map("store_service_offerings")
+}
+
+model StorePriceApproval {
+  id                             String                   @id @default(uuid()) @db.Uuid
+  customerId                     String                   @map("customer_id") @db.Uuid
+  scope                          StorePriceApprovalScope
+  purchaseId                     String?                  @map("purchase_id") @db.Uuid
+  bookingId                      String?                  @map("booking_id") @db.Uuid
+  originalStoreId                String?                  @map("original_store_id") @db.Uuid
+  originalStoreNameSnapshot      String?                  @map("original_store_name_snapshot")
+  proposedStoreId                String                   @map("proposed_store_id") @db.Uuid
+  proposedStoreNameSnapshot      String                   @map("proposed_store_name_snapshot")
+  proposedStoreProductOfferingId String?                  @map("proposed_store_product_offering_id") @db.Uuid
+  proposedStoreServiceOfferingId String?                  @map("proposed_store_service_offering_id") @db.Uuid
+  originalPrice                  Decimal                  @map("original_price") @db.Decimal(10, 2)
+  proposedPrice                  Decimal                  @map("proposed_price") @db.Decimal(10, 2)
+  priceDifference                Decimal                  @map("price_difference") @db.Decimal(10, 2)
+  quantity                       Decimal?                 @db.Decimal(10, 3)
+  reason                         String
+  status                         StorePriceApprovalStatus @default(PENDING)
+  customerNote                   String?                  @map("customer_note")
+  decidedAt                      DateTime?                @map("decided_at") @db.Timestamptz(3)
+  createdAt                      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer                     Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  purchase                     Purchase?             @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  booking                      Booking?              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  originalStore                Store?                @relation("ApprovalOriginalStore", fields: [originalStoreId], references: [id], onDelete: Restrict)
+  proposedStore                Store                 @relation("ApprovalProposedStore", fields: [proposedStoreId], references: [id], onDelete: Restrict)
+  proposedStoreProductOffering StoreProductOffering? @relation("ApprovalProposedProductOffering", fields: [proposedStoreProductOfferingId], references: [id], onDelete: Restrict)
+  proposedStoreServiceOffering StoreServiceOffering? @relation("ApprovalProposedServiceOffering", fields: [proposedStoreServiceOfferingId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, status, createdAt(sort: Desc)])
+  @@index([purchaseId, status])
+  @@index([bookingId, status])
+  @@map("store_price_approvals")
+}
+
+model StoreSourceChange {
+  id                             String                @id @default(uuid()) @db.Uuid
+  purchaseId                     String?               @map("purchase_id") @db.Uuid
+  bookingId                      String?               @map("booking_id") @db.Uuid
+  changeType                     StoreSourceChangeType @map("change_type")
+  previousStoreId                String?               @map("previous_store_id") @db.Uuid
+  previousStoreNameSnapshot      String?               @map("previous_store_name_snapshot")
+  newStoreId                     String                @map("new_store_id") @db.Uuid
+  newStoreNameSnapshot           String                @map("new_store_name_snapshot")
+  previousStoreProductOfferingId String?               @map("previous_store_product_offering_id") @db.Uuid
+  newStoreProductOfferingId      String?               @map("new_store_product_offering_id") @db.Uuid
+  previousStoreServiceOfferingId String?               @map("previous_store_service_offering_id") @db.Uuid
+  newStoreServiceOfferingId      String?               @map("new_store_service_offering_id") @db.Uuid
+  previousPrice                  Decimal               @map("previous_price") @db.Decimal(10, 2)
+  newPrice                       Decimal               @map("new_price") @db.Decimal(10, 2)
+  reason                         String?
+  createdAt                      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  purchase                     Purchase?             @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  booking                      Booking?              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  previousStore                Store?                @relation("SourceChangePreviousStore", fields: [previousStoreId], references: [id], onDelete: Restrict)
+  newStore                     Store                 @relation("SourceChangeNewStore", fields: [newStoreId], references: [id], onDelete: Restrict)
+  previousStoreProductOffering StoreProductOffering? @relation("SourceChangePreviousProductOffering", fields: [previousStoreProductOfferingId], references: [id], onDelete: Restrict)
+  newStoreProductOffering      StoreProductOffering? @relation("SourceChangeNewProductOffering", fields: [newStoreProductOfferingId], references: [id], onDelete: Restrict)
+  previousStoreServiceOffering StoreServiceOffering? @relation("SourceChangePreviousServiceOffering", fields: [previousStoreServiceOfferingId], references: [id], onDelete: Restrict)
+  newStoreServiceOffering      StoreServiceOffering? @relation("SourceChangeNewServiceOffering", fields: [newStoreServiceOfferingId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId, createdAt(sort: Desc)])
+  @@index([bookingId, createdAt(sort: Desc)])
+  @@map("store_source_changes")
+}
+
+model InternalAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actor      String
+  action     String
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  metadata   Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([targetType, targetId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("internal_audit_logs")
 }

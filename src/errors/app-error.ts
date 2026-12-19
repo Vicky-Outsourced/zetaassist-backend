@@ -11,7 +11,10 @@ export type ErrorCode =
   | "BUSINESS_RULE_VIOLATION"
   | "RATE_LIMIT_EXCEEDED"
   | "INTERNAL_ERROR"
-  | "EXTERNAL_SERVICE_UNAVAILABLE";
+  | "EXTERNAL_SERVICE_UNAVAILABLE"
+  | "STORE_QR_INVALID"
+  | "STORE_QR_INACTIVE"
+  | "APPROVAL_STALE";
 
 /**
  * Base application error mapped cleanly to standardized HTTP responses.
@@ -96,5 +99,23 @@ export class RateLimitError extends AppError {
 export class ExternalServiceError extends AppError {
   constructor(message = "External dependency temporarily unavailable", cause?: unknown) {
     super({ message, statusCode: 503, code: "EXTERNAL_SERVICE_UNAVAILABLE", cause });
+  }
+}
+
+export class StoreQrInvalidError extends AppError {
+  constructor(message = "Store QR identifier is invalid or not found") {
+    super({ message, statusCode: 404, code: "STORE_QR_INVALID" });
+  }
+}
+
+export class StoreQrInactiveError extends AppError {
+  constructor(message = "This Store is currently inactive and cannot be joined") {
+    super({ message, statusCode: 422, code: "STORE_QR_INACTIVE" });
+  }
+}
+
+export class ApprovalStaleError extends AppError {
+  constructor(message = "This price approval is stale and no longer matches the order or current offer") {
+    super({ message, statusCode: 409, code: "APPROVAL_STALE" });
   }
 }

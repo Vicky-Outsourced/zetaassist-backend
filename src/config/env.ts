@@ -57,6 +57,9 @@ export const envSchema = z.object({
   API_DOCS_ENABLED: z
     .preprocess(emptyStringToUndefined, z.enum(["true", "false"]).optional())
     .transform((value) => (value === undefined ? undefined : value === "true")),
+
+  // Internal server-to-server operational API key (never exposed to clients)
+  INTERNAL_ADMIN_API_KEY: optionalString,
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

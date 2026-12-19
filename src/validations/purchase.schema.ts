@@ -17,6 +17,7 @@ export const deliveryOptionsQuerySchema = z
 export const createPurchaseSchema = z
   .object({
     productId: uuidSchema,
+    storeProductOfferingId: uuidSchema.optional(),
     quantity: z.number({ invalid_type_error: "quantity must be a number" }).positive(),
     addressId: uuidSchema,
     deliveryDate: z
