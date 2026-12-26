@@ -42,7 +42,7 @@ export interface InternalStoreDto {
   code: string;
   name: string;
   branchArea: string;
-  qrIdentifier: string;
+  qrIdentifier: string | null;
   status: StoreStatus;
   createdAt: string;
   updatedAt: string;
@@ -76,10 +76,18 @@ export class InternalStoreOpsService {
   }
 
   async createStore(actor: string, input: CreateInternalStoreInput): Promise<InternalStoreDto> {
+    if (input.status !== StoreStatus.DRAFT && !input.qrIdentifier) {
+      throw new BusinessRuleError(
+        "A valid qrIdentifier is required before a Store can become active or customer-discoverable",
+      );
+    }
+
     return prisma.$transaction(async (tx) => {
       const [existingCode, existingQr] = await Promise.all([
         storeRepository.findByCode(input.code, tx),
-        storeRepository.findByQrIdentifier(input.qrIdentifier, tx),
+        input.qrIdentifier
+          ? storeRepository.findByQrIdentifier(input.qrIdentifier, tx)
+          : Promise.resolve(null),
       ]);
       if (existingCode) {
         throw new ConflictError(`Store code "${input.code}" is already in use`);
@@ -117,6 +125,18 @@ export class InternalStoreOpsService {
       const existing = await storeRepository.findById(storeId, tx);
       if (!existing) {
         throw new NotFoundError("Store not found");
+      }
+
+      const nextStatus = input.status ?? existing.status;
+      const nextQrIdentifier =
+        input.qrIdentifier !== undefined ? input.qrIdentifier : existing.qrIdentifier;
+      if (
+        (nextStatus === StoreStatus.ACTIVE || nextStatus === StoreStatus.TEMPORARILY_CLOSED) &&
+        !nextQrIdentifier
+      ) {
+        throw new BusinessRuleError(
+          "A valid qrIdentifier is required before a Store can become active or customer-discoverable",
+        );
       }
 
       if (input.qrIdentifier && input.qrIdentifier !== existing.qrIdentifier) {

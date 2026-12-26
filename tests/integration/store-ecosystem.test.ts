@@ -166,16 +166,16 @@ describe.skipIf(!hasDb)("Store Ecosystem Integration Tests (requires migrated DB
 
   it("resolves TEMPORARILY_CLOSED QR, joins idempotently, and computes connected vs non-connected pricing", async () => {
     const storeB = await internalStoreOpsService.getStore(storeBId);
-    const previewB = await storeService.getQrPreview(storeB.qrIdentifier, customerId);
+    const previewB = await storeService.getQrPreview(storeB.qrIdentifier!, customerId);
     expect(previewB.store.status).toBe(StoreStatus.TEMPORARILY_CLOSED);
 
-    const joinB = await storeMembershipService.joinStoreByQr(customerId, storeB.qrIdentifier);
+    const joinB = await storeMembershipService.joinStoreByQr(customerId, storeB.qrIdentifier!);
     expect(joinB.alreadyMember).toBe(false);
 
     // Activate Store B, join Store A, and verify connected pricing
     await internalStoreOpsService.updateStore(actor, storeBId, { status: StoreStatus.ACTIVE });
     const storeA = await internalStoreOpsService.getStore(storeAId);
-    await storeMembershipService.joinStoreByQr(customerId, storeA.qrIdentifier);
+    await storeMembershipService.joinStoreByQr(customerId, storeA.qrIdentifier!);
 
     const detail = await productCatalogueService.getProductById(productId, customerId);
     expect(detail.bestOffer?.storeId).toBe(storeAId);

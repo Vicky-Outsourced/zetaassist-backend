@@ -12,16 +12,25 @@ export const createInternalStoreSchema = z
     code: z.string().trim().min(2).max(32),
     name: z.string().trim().min(2).max(160),
     branchArea: z.string().trim().min(2).max(160),
-    qrIdentifier: z.string().trim().min(8).max(128),
+    qrIdentifier: z.string().trim().min(4).max(128).nullable().optional(),
     status: z.nativeEnum(StoreStatus).default(StoreStatus.ACTIVE),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.status !== StoreStatus.DRAFT && !v.qrIdentifier) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["qrIdentifier"],
+        message: "A valid qrIdentifier is required for non-DRAFT stores",
+      });
+    }
+  });
 
 export const updateInternalStoreSchema = z
   .object({
     name: z.string().trim().min(2).max(160).optional(),
     branchArea: z.string().trim().min(2).max(160).optional(),
-    qrIdentifier: z.string().trim().min(8).max(128).optional(),
+    qrIdentifier: z.string().trim().min(4).max(128).nullable().optional(),
     status: z.nativeEnum(StoreStatus).optional(),
   })
   .strict()

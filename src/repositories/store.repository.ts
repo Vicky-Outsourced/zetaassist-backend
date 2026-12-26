@@ -11,7 +11,9 @@ export class StoreRepository {
   }
 
   async findByQrIdentifier(qrIdentifier: string, tx: PrismaTransactionClient = prisma) {
-    return tx.store.findUnique({ where: { qrIdentifier } });
+    const trimmed = qrIdentifier.trim();
+    if (!trimmed) return null;
+    return tx.store.findUnique({ where: { qrIdentifier: trimmed } });
   }
 
   async listAll(tx: PrismaTransactionClient = prisma) {
@@ -23,7 +25,7 @@ export class StoreRepository {
       code: string;
       name: string;
       branchArea: string;
-      qrIdentifier: string;
+      qrIdentifier?: string | null;
       status: StoreStatus;
     },
     tx: PrismaTransactionClient = prisma,
@@ -36,7 +38,7 @@ export class StoreRepository {
     data: {
       name?: string;
       branchArea?: string;
-      qrIdentifier?: string;
+      qrIdentifier?: string | null;
       status?: StoreStatus;
     },
     tx: PrismaTransactionClient = prisma,

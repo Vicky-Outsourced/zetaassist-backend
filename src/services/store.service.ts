@@ -24,6 +24,12 @@ export class StoreService {
       ? await storeMembershipRepository.findActiveStoreIdsForCustomer(customerId)
       : new Set<string>();
 
+    // In Store QR Preview, the server has resolved a valid Store QR code, so
+    // this Store's own product offerings must use the Store offering price
+    // without applying the 5% non-connected markup.
+    const previewConnectedStoreIds = new Set(connectedStoreIds);
+    previewConnectedStoreIds.add(store.id);
+
     const { productOfferings, serviceOfferings } =
       await storeRepository.listOfferingsForStorePreview(store.id);
     const imageProcessor = getImageProcessor();
@@ -50,7 +56,7 @@ export class StoreService {
           isActive: po.isActive,
         },
         productMrp: po.product.mrp !== null ? po.product.mrp.toString() : null,
-        connectedStoreIds,
+        connectedStoreIds: previewConnectedStoreIds,
       });
 
       const firstImage = po.product.images[0]?.fileAsset ?? null;
