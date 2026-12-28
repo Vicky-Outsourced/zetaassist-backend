@@ -36,30 +36,6 @@ ALTER TYPE "NotificationType" ADD VALUE 'STORE_SOURCE_CHANGED';
 ALTER TYPE "NotificationType" ADD VALUE 'STORE_MEMBERSHIP_REMOVAL_COMPLETED';
 ALTER TYPE "NotificationType" ADD VALUE 'STORE_MEMBERSHIP_REMOVAL_BLOCKED';
 
--- DropForeignKey
-ALTER TABLE "admin_product_catalog_ext" DROP CONSTRAINT "admin_product_catalog_ext_product_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_service_catalog_ext" DROP CONSTRAINT "admin_service_catalog_ext_service_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_product_offerings" DROP CONSTRAINT "admin_store_product_offerings_product_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_product_offerings" DROP CONSTRAINT "admin_store_product_offerings_store_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_service_offerings" DROP CONSTRAINT "admin_store_service_offerings_service_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_service_offerings" DROP CONSTRAINT "admin_store_service_offerings_store_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_terms_acceptances" DROP CONSTRAINT "admin_store_terms_acceptances_store_id_fkey";
-
--- DropForeignKey
-ALTER TABLE "admin_store_terms_acceptances" DROP CONSTRAINT "admin_store_terms_acceptances_terms_version_id_fkey";
-
 -- AlterTable
 ALTER TABLE "bookings" ADD COLUMN     "store_branch_snapshot" TEXT,
 ADD COLUMN     "store_id" UUID,
@@ -79,66 +55,6 @@ ADD COLUMN     "store_product_offering_id" UUID;
 ALTER TABLE "recurring_orders" ADD COLUMN     "preferred_store_id" UUID,
 ADD COLUMN     "preferred_store_name_snapshot" TEXT,
 ADD COLUMN     "preferred_store_product_offering_id" UUID;
-
--- DropTable
-DROP TABLE "admin_audit_logs";
-
--- DropTable
-DROP TABLE "admin_entity_meta";
-
--- DropTable
-DROP TABLE "admin_media_blobs";
-
--- DropTable
-DROP TABLE "admin_notification_campaigns";
-
--- DropTable
-DROP TABLE "admin_offering_audit_history";
-
--- DropTable
-DROP TABLE "admin_order_price_approvals";
-
--- DropTable
-DROP TABLE "admin_order_sourcing_history";
-
--- DropTable
-DROP TABLE "admin_product_catalog_ext";
-
--- DropTable
-DROP TABLE "admin_purchase_item_sources";
-
--- DropTable
-DROP TABLE "admin_purchase_payment_reconciliation";
-
--- DropTable
-DROP TABLE "admin_service_catalog_ext";
-
--- DropTable
-DROP TABLE "admin_sessions";
-
--- DropTable
-DROP TABLE "admin_settings";
-
--- DropTable
-DROP TABLE "admin_stock_adjustments";
-
--- DropTable
-DROP TABLE "admin_store_product_offerings";
-
--- DropTable
-DROP TABLE "admin_store_service_offerings";
-
--- DropTable
-DROP TABLE "admin_store_terms_acceptances";
-
--- DropTable
-DROP TABLE "admin_store_terms_versions";
-
--- DropTable
-DROP TABLE "admin_stores";
-
--- DropTable
-DROP TABLE "admin_users";
 
 -- CreateTable
 CREATE TABLE "stores" (

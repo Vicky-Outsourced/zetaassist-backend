@@ -76,18 +76,17 @@ export class InternalStoreOpsService {
   }
 
   async createStore(actor: string, input: CreateInternalStoreInput): Promise<InternalStoreDto> {
-    if (input.status !== StoreStatus.DRAFT && !input.qrIdentifier) {
+    if (!input.qrIdentifier || !input.qrIdentifier.trim()) {
       throw new BusinessRuleError(
-        "A valid qrIdentifier is required before a Store can become active or customer-discoverable",
+        "A valid non-empty qrIdentifier is required for every Store",
       );
     }
+    const qrIdentifier = input.qrIdentifier.trim();
 
     return prisma.$transaction(async (tx) => {
       const [existingCode, existingQr] = await Promise.all([
         storeRepository.findByCode(input.code, tx),
-        input.qrIdentifier
-          ? storeRepository.findByQrIdentifier(input.qrIdentifier, tx)
-          : Promise.resolve(null),
+        storeRepository.findByQrIdentifier(qrIdentifier, tx),
       ]);
       if (existingCode) {
         throw new ConflictError(`Store code "${input.code}" is already in use`);
@@ -96,7 +95,16 @@ export class InternalStoreOpsService {
         throw new ConflictError("Store QR identifier is already assigned to another Store");
       }
 
-      const created = await storeRepository.create(input, tx);
+      const created = await storeRepository.create(
+        {
+          code: input.code,
+          name: input.name,
+          branchArea: input.branchArea,
+          qrIdentifier,
+          status: input.status,
+        },
+        tx,
+      );
       await internalAuditRepository.record(
         {
           actor,
@@ -146,7 +154,22 @@ export class InternalStoreOpsService {
         }
       }
 
-      const updated = await storeRepository.update(storeId, input, tx);
+      if (input.qrIdentifier === null) {
+        throw new BusinessRuleError(
+          "qrIdentifier cannot be cleared; every Store must retain a single non-empty QR identifier",
+        );
+      }
+
+      const updated = await storeRepository.update(
+        storeId,
+        {
+          name: input.name,
+          branchArea: input.branchArea,
+          qrIdentifier: input.qrIdentifier ?? undefined,
+          status: input.status,
+        },
+        tx,
+      );
       await internalAuditRepository.record(
         {
           actor,

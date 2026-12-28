@@ -192,12 +192,6 @@ enum StoreSourceChangeType {
   HIGHER_APPROVED
 }
 
-enum OfferingAvailabilityStatus {
-  AVAILABLE
-  UNAVAILABLE
-  TEMPORARILY_DISABLED
-}
-
 enum FaqCategory {
   SERVICE_BOOKINGS
   PRODUCT_PURCHASES
@@ -840,43 +834,27 @@ model ReferenceSequence {
 // ============================================================================
 
 model Store {
-  id                   String      @id @default(uuid()) @db.Uuid
-  code                 String      @unique
-  name                 String
-  branchArea           String      @map("branch_area")
-  qrIdentifier         String?     @unique @map("qr_identifier")
-  status               StoreStatus @default(DRAFT)
-  ownerContactName     String?     @map("owner_contact_name")
-  phone                String?
-  email                String?
-  address              String?
-  latitude             Decimal?    @db.Decimal(9, 6)
-  longitude            Decimal?    @db.Decimal(9, 6)
-  storeType            String?     @map("store_type")
-  registrationType     String?     @map("registration_type")
-  registrationNumber   String?     @map("registration_number")
-  description          String?
-  statusReason         String?     @map("status_reason")
-  statusUpdatedAt      DateTime?   @map("status_updated_at") @db.Timestamptz(3)
-  statusUpdatedBy      String?     @map("status_updated_by") @db.Uuid
-  activatedAt          DateTime?   @map("activated_at") @db.Timestamptz(3)
-  activatedBy          String?     @map("activated_by") @db.Uuid
-  onboardedByAdminId   String?     @map("onboarded_by_admin_id") @db.Uuid
-  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String      @id @default(uuid()) @db.Uuid
+  code         String      @unique
+  name         String
+  branchArea   String      @map("branch_area")
+  qrIdentifier String      @unique @map("qr_identifier")
+  status       StoreStatus @default(DRAFT)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships                  CustomerStoreMembership[]
-  productOfferings             StoreProductOffering[]
-  serviceOfferings             StoreServiceOffering[]
-  purchases                    Purchase[]
-  bookings                     Booking[]
-  preferredRecurringOrders     RecurringOrder[]
-  recurringPricingExclusions   RecurringOrderStorePricingExclusion[]
-  originalStorePriceApprovals  StorePriceApproval[]                  @relation("ApprovalOriginalStore")
-  proposedStorePriceApprovals  StorePriceApproval[]                  @relation("ApprovalProposedStore")
-  previousStoreSourceChanges   StoreSourceChange[]                   @relation("SourceChangePreviousStore")
-  newStoreSourceChanges        StoreSourceChange[]                   @relation("SourceChangeNewStore")
-  termsAcceptances             AdminStoreTermsAcceptance[]
+  memberships                 CustomerStoreMembership[]
+  productOfferings            StoreProductOffering[]
+  serviceOfferings            StoreServiceOffering[]
+  purchases                   Purchase[]
+  bookings                    Booking[]
+  preferredRecurringOrders    RecurringOrder[]
+  recurringPricingExclusions  RecurringOrderStorePricingExclusion[]
+  originalStorePriceApprovals StorePriceApproval[]                  @relation("ApprovalOriginalStore")
+  proposedStorePriceApprovals StorePriceApproval[]                  @relation("ApprovalProposedStore")
+  previousStoreSourceChanges  StoreSourceChange[]                   @relation("SourceChangePreviousStore")
+  newStoreSourceChanges       StoreSourceChange[]                   @relation("SourceChangeNewStore")
+  termsAcceptances            AdminStoreTermsAcceptance[]
 
   @@index([status])
   @@map("stores")
@@ -946,16 +924,14 @@ model RecurringOrderStorePricingExclusion {
 }
 
 model StoreProductOffering {
-  id                 String                      @id @default(uuid()) @db.Uuid
-  storeId            String                      @map("store_id") @db.Uuid
-  productId          String                      @map("product_id") @db.Uuid
-  basePrice          Decimal                     @map("base_price") @db.Decimal(10, 2)
-  isAvailable        Boolean                     @default(true) @map("is_available")
-  isActive           Boolean                     @default(true) @map("is_active")
-  availabilityStatus OfferingAvailabilityStatus? @map("availability_status")
-  storeAttributes    Json                        @default("{}") @map("store_attributes")
-  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  basePrice   Decimal  @map("base_price") @db.Decimal(10, 2)
+  isAvailable Boolean  @default(true) @map("is_available")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   store                     Store                 @relation(fields: [storeId], references: [id], onDelete: Restrict)
   product                   Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -971,17 +947,14 @@ model StoreProductOffering {
 }
 
 model StoreServiceOffering {
-  id                 String                      @id @default(uuid()) @db.Uuid
-  storeId            String                      @map("store_id") @db.Uuid
-  serviceId          String                      @map("service_id") @db.Uuid
-  storePrice         Decimal                     @map("store_price") @db.Decimal(10, 2)
-  isAvailable        Boolean                     @default(true) @map("is_available")
-  isActive           Boolean                     @default(true) @map("is_active")
-  availabilityStatus OfferingAvailabilityStatus? @map("availability_status")
-  offeringNotes      String                      @default("") @map("offering_notes")
-  serviceConfig      Json                        @default("{}") @map("service_config")
-  createdAt          DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid()) @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  serviceId   String   @map("service_id") @db.Uuid
+  storePrice  Decimal  @map("store_price") @db.Decimal(10, 2)
+  isAvailable Boolean  @default(true) @map("is_available")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   store                  Store                @relation(fields: [storeId], references: [id], onDelete: Restrict)
   service                Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
@@ -1014,23 +987,6 @@ model StorePriceApproval {
   reason                         String
   status                         StorePriceApprovalStatus @default(PENDING)
   customerNote                   String?                  @map("customer_note")
-  purchaseItemRef                String?                  @map("purchase_item_ref")
-  orderReference                 String?                  @map("order_reference")
-  originalStoreCode              String?                  @map("original_store_code")
-  proposedStoreCode              String?                  @map("proposed_store_code")
-  originalOfferingId             String?                  @map("original_offering_id") @db.Uuid
-  orderTotalBefore               Decimal?                 @map("order_total_before") @db.Decimal(10, 2)
-  orderTotalAfter                Decimal?                 @map("order_total_after") @db.Decimal(10, 2)
-  isConnectedStore               Boolean?                 @map("is_connected_store")
-  pricingContextStatus           String?                  @map("pricing_context_status")
-  customerApprovalMethod         String?                  @map("customer_approval_method")
-  customerApprovalReference      String?                  @map("customer_approval_reference")
-  decisionNotes                  String?                  @map("decision_notes")
-  requestedByAdminId             String?                  @map("requested_by_admin_id") @db.Uuid
-  requestedByAdminName           String?                  @map("requested_by_admin_name")
-  requestedAt                    DateTime?                @map("requested_at") @db.Timestamptz(3)
-  decidedByAdminId               String?                  @map("decided_by_admin_id") @db.Uuid
-  decidedByAdminName             String?                  @map("decided_by_admin_name")
   decidedAt                      DateTime?                @map("decided_at") @db.Timestamptz(3)
   createdAt                      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1050,35 +1006,22 @@ model StorePriceApproval {
 }
 
 model StoreSourceChange {
-  id                             String                 @id @default(uuid()) @db.Uuid
-  purchaseId                     String?                @map("purchase_id") @db.Uuid
-  bookingId                      String?                @map("booking_id") @db.Uuid
-  changeType                     StoreSourceChangeType? @map("change_type")
-  eventType                      String?                @map("event_type")
-  purchaseItemRef                String?                @map("purchase_item_ref")
-  orderReference                 String?                @map("order_reference")
-  previousStoreId                String?                @map("previous_store_id") @db.Uuid
-  previousStoreCode              String?                @map("previous_store_code")
-  previousStoreNameSnapshot      String?                @map("previous_store_name_snapshot")
-  newStoreId                     String                 @map("new_store_id") @db.Uuid
-  newStoreCode                   String?                @map("new_store_code")
-  newStoreNameSnapshot           String                 @map("new_store_name_snapshot")
-  previousStoreProductOfferingId String?                @map("previous_store_product_offering_id") @db.Uuid
-  newStoreProductOfferingId      String?                @map("new_store_product_offering_id") @db.Uuid
-  previousStoreServiceOfferingId String?                @map("previous_store_service_offering_id") @db.Uuid
-  newStoreServiceOfferingId      String?                @map("new_store_service_offering_id") @db.Uuid
-  previousPrice                  Decimal                @map("previous_price") @db.Decimal(10, 2)
-  newPrice                       Decimal                @map("new_price") @db.Decimal(10, 2)
-  quantity                       Decimal?               @db.Decimal(10, 3)
-  orderTotalBefore               Decimal?               @map("order_total_before") @db.Decimal(10, 2)
-  orderTotalAfter                Decimal?               @map("order_total_after") @db.Decimal(10, 2)
-  isConnectedStore               Boolean?               @map("is_connected_store")
-  pricingContextStatus           String?                @map("pricing_context_status")
-  approvalId                     String?                @map("approval_id") @db.Uuid
-  actorAdminId                   String?                @map("actor_admin_id") @db.Uuid
-  actorName                      String?                @map("actor_name")
+  id                             String                @id @default(uuid()) @db.Uuid
+  purchaseId                     String?               @map("purchase_id") @db.Uuid
+  bookingId                      String?               @map("booking_id") @db.Uuid
+  changeType                     StoreSourceChangeType @map("change_type")
+  previousStoreId                String?               @map("previous_store_id") @db.Uuid
+  previousStoreNameSnapshot      String?               @map("previous_store_name_snapshot")
+  newStoreId                     String                @map("new_store_id") @db.Uuid
+  newStoreNameSnapshot           String                @map("new_store_name_snapshot")
+  previousStoreProductOfferingId String?               @map("previous_store_product_offering_id") @db.Uuid
+  newStoreProductOfferingId      String?               @map("new_store_product_offering_id") @db.Uuid
+  previousStoreServiceOfferingId String?               @map("previous_store_service_offering_id") @db.Uuid
+  newStoreServiceOfferingId      String?               @map("new_store_service_offering_id") @db.Uuid
+  previousPrice                  Decimal               @map("previous_price") @db.Decimal(10, 2)
+  newPrice                       Decimal               @map("new_price") @db.Decimal(10, 2)
   reason                         String?
-  createdAt                      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt                      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
 
   purchase                     Purchase?             @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
   booking                      Booking?              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
@@ -1113,7 +1056,7 @@ model InternalAuditLog {
 // ============================================================================
 
 model AdminUser {
-  id           String    @id @default(uuid()) @db.Uuid
+  id           String    @id @default(uuid())
   name         String
   email        String    @unique
   passwordHash String    @map("password_hash")
@@ -1127,19 +1070,20 @@ model AdminUser {
 }
 
 model AdminSession {
-  id          String    @id @default(uuid()) @db.Uuid
-  adminUserId String    @map("admin_user_id") @db.Uuid
+  id          String    @id @default(uuid())
+  adminUserId String    @map("admin_user_id")
   tokenHash   String    @unique @map("token_hash")
   expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
   revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  @@index([adminUserId, revokedAt])
   @@map("admin_sessions")
 }
 
 model AdminAuditLog {
-  id            String   @id @default(uuid()) @db.Uuid
-  actorAdminId  String   @map("actor_admin_id") @db.Uuid
+  id            String   @id @default(uuid())
+  actorAdminId  String   @map("actor_admin_id")
   actorName     String   @map("actor_name")
   actorRole     String   @map("actor_role")
   action        String
@@ -1150,6 +1094,8 @@ model AdminAuditLog {
   remarks       String?
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  @@index([module, recordId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
   @@map("admin_audit_logs")
 }
 
@@ -1164,41 +1110,35 @@ model AdminEntityMeta {
 }
 
 model AdminStockAdjustment {
-  id          String   @id @default(uuid()) @db.Uuid
-  productId   String   @map("product_id") @db.Uuid
-  productName String   @map("product_name")
-  delta       Int
-  beforeQty   Int      @map("before_qty")
-  afterQty    Int      @map("after_qty")
-  reason      String
-  actorName   String   @map("actor_name")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid())
+  productId      String   @map("product_id")
+  productName    String   @map("product_name")
+  adjustmentType String   @map("adjustment_type")
+  quantityDelta  Int      @map("quantity_delta")
+  previousStock  Int      @map("previous_stock")
+  newStock       Int      @map("new_stock")
+  reason         String
+  actorAdminId   String   @map("actor_admin_id")
+  actorName      String   @map("actor_name")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  @@index([productId, createdAt(sort: Desc)])
   @@map("admin_stock_adjustments")
 }
 
 model AdminNotificationCampaign {
-  id             String   @id @default(uuid()) @db.Uuid
-  title          String
-  message        String
-  audienceType   String   @map("audience_type")
-  recipientIds   Json     @map("recipient_ids")
-  recipientCount Int      @map("recipient_count")
-  sentByAdminId  String   @map("sent_by_admin_id") @db.Uuid
-  sentByName     String   @map("sent_by_name")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String   @id @default(uuid())
+  title             String
+  message           String
+  targetAudience    String   @map("target_audience")
+  targetCustomerIds Json     @map("target_customer_ids")
+  recipientCount    Int      @map("recipient_count")
+  sentByAdminId     String   @map("sent_by_admin_id")
+  sentByName        String   @map("sent_by_name")
+  deliveryStatus    String   @default("DISPATCHED") @map("delivery_status")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("admin_notification_campaigns")
-}
-
-model AdminMediaBlob {
-  fileAssetId String   @id @map("file_asset_id") @db.Uuid
-  checksum    String   @unique
-  dataUrl     String   @map("data_url")
-  uploadedBy  String   @map("uploaded_by")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  @@map("admin_media_blobs")
 }
 
 model AdminSettings {
@@ -1234,35 +1174,37 @@ model AdminServiceCatalogExt {
 }
 
 model AdminOfferingAuditHistory {
-  id                   String   @id @default(uuid()) @db.Uuid
+  id                   String   @id @default(uuid())
   offeringType         String   @map("offering_type")
-  offeringId           String   @map("offering_id") @db.Uuid
-  storeId              String   @map("store_id") @db.Uuid
+  offeringId           String   @map("offering_id")
+  storeId              String   @map("store_id")
   storeCode            String   @default("") @map("store_code")
-  itemId               String   @map("item_id") @db.Uuid
+  itemId               String   @map("item_id")
   itemName             String   @default("") @map("item_name")
   eventType            String   @map("event_type")
-  previousPrice        Decimal? @map("previous_price") @db.Decimal(10, 2)
-  newPrice             Decimal? @map("new_price") @db.Decimal(10, 2)
+  previousPricePaise   BigInt?  @map("previous_price_paise")
+  newPricePaise        BigInt?  @map("new_price_paise")
   previousAvailability String?  @map("previous_availability")
   newAvailability      String?  @map("new_availability")
   reason               String?
-  actorAdminId         String   @map("actor_admin_id") @db.Uuid
+  actorAdminId         String   @map("actor_admin_id")
   actorName            String   @map("actor_name")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  @@index([storeId, createdAt(sort: Desc)])
+  @@index([offeringId, createdAt(sort: Desc)])
   @@map("admin_offering_audit_history")
 }
 
 model AdminStoreTermsVersion {
-  id                 String   @id @default(uuid()) @db.Uuid
+  id                 String   @id @default(uuid())
   versionCode        String   @unique @map("version_code")
   title              String
   contentMarkdown    String   @map("content_markdown")
   contentChecksum    String   @map("content_checksum")
   effectiveDate      DateTime @map("effective_date") @db.Date
   isActive           Boolean  @default(false) @map("is_active")
-  createdByAdminId   String   @map("created_by_admin_id") @db.Uuid
+  createdByAdminId   String   @map("created_by_admin_id")
   createdByAdminName String   @map("created_by_admin_name")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1273,54 +1215,56 @@ model AdminStoreTermsVersion {
 }
 
 model AdminStoreTermsAcceptance {
-  id                         String   @id @default(uuid()) @db.Uuid
-  storeId                    String   @map("store_id") @db.Uuid
-  termsVersionId             String   @map("terms_version_id") @db.Uuid
-  termsVersionCodeSnapshot   String   @map("terms_version_code_snapshot")
-  termsChecksumSnapshot      String   @map("terms_checksum_snapshot")
-  authorizedPersonName       String   @map("authorized_person_name")
-  authorizedPersonRole       String?  @map("authorized_person_role")
-  acceptedManually           Boolean  @default(true) @map("accepted_manually")
-  acceptanceMethod           String   @default("MANUAL_ADMIN_ASSISTED") @map("acceptance_method")
-  acceptedAt                 DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
-  recordedByAdminId          String   @map("recorded_by_admin_id") @db.Uuid
-  recordedByAdminName        String   @map("recorded_by_admin_name")
-  remarks                    String?
+  id                       String   @id @default(uuid())
+  storeId                  String   @map("store_id") @db.Uuid
+  termsVersionId           String   @map("terms_version_id")
+  termsVersionCodeSnapshot String   @map("terms_version_code_snapshot")
+  termsChecksumSnapshot    String   @map("terms_checksum_snapshot")
+  authorizedPersonName     String   @map("authorized_person_name")
+  authorizedPersonRole     String?  @map("authorized_person_role")
+  acceptedManually         Boolean  @default(true) @map("accepted_manually")
+  acceptanceMethod         String   @default("MANUAL_ADMIN_ASSISTED") @map("acceptance_method")
+  acceptedAt               DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+  recordedByAdminId        String   @map("recorded_by_admin_id")
+  recordedByAdminName      String   @map("recorded_by_admin_name")
+  remarks                  String?
 
   store        Store                  @relation(fields: [storeId], references: [id], onDelete: Restrict)
   termsVersion AdminStoreTermsVersion @relation(fields: [termsVersionId], references: [id], onDelete: Restrict)
 
+  @@index([storeId])
+  @@index([termsVersionId])
   @@map("admin_store_terms_acceptances")
 }
 
 model AdminPurchaseItemSource {
-  id                       String    @id @default(uuid()) @db.Uuid
-  purchaseId               String    @map("purchase_id") @db.Uuid
+  id                       String    @id @default(uuid())
+  purchaseId               String    @map("purchase_id")
   purchaseReference        String    @map("purchase_reference")
   purchaseItemRef          String    @map("purchase_item_ref")
-  productId                String    @map("product_id") @db.Uuid
+  productId                String    @map("product_id")
   productName              String    @map("product_name")
   quantity                 Int
   unitLabel                String    @default("unit") @map("unit_label")
   sourcingStatus           String    @default("UNASSIGNED") @map("sourcing_status")
-  originalStoreId          String?   @map("original_store_id") @db.Uuid
+  originalStoreId          String?   @map("original_store_id")
   originalStoreCode        String?   @map("original_store_code")
   originalStoreName        String?   @map("original_store_name")
-  originalOfferingId       String?   @map("original_offering_id") @db.Uuid
-  currentStoreId           String?   @map("current_store_id") @db.Uuid
+  originalOfferingId       String?   @map("original_offering_id")
+  currentStoreId           String?   @map("current_store_id")
   currentStoreCode         String?   @map("current_store_code")
   currentStoreName         String?   @map("current_store_name")
-  currentOfferingId        String?   @map("current_offering_id") @db.Uuid
-  acceptedUnitPrice        Decimal   @map("accepted_unit_price") @db.Decimal(10, 2)
-  acceptedLineTotal        Decimal   @map("accepted_line_total") @db.Decimal(10, 2)
-  currentUnitPrice         Decimal   @map("current_unit_price") @db.Decimal(10, 2)
-  currentLineTotal         Decimal   @map("current_line_total") @db.Decimal(10, 2)
-  pendingApprovalId        String?   @map("pending_approval_id") @db.Uuid
+  currentOfferingId        String?   @map("current_offering_id")
+  acceptedUnitPricePaise   BigInt    @map("accepted_unit_price_paise")
+  acceptedLineTotalPaise   BigInt    @map("accepted_line_total_paise")
+  currentUnitPricePaise    BigInt    @map("current_unit_price_paise")
+  currentLineTotalPaise    BigInt    @map("current_line_total_paise")
+  pendingApprovalId        String?   @map("pending_approval_id")
   lastPricingContextStatus String    @default("UNKNOWN_DEFERRED") @map("last_pricing_context_status")
   isConnectedStoreContext  Boolean   @default(false) @map("is_connected_store_context")
   unavailabilityReason     String?   @map("unavailability_reason")
   lastSwitchedAt           DateTime? @map("last_switched_at") @db.Timestamptz(3)
-  lastSwitchedByAdminId    String?   @map("last_switched_by_admin_id") @db.Uuid
+  lastSwitchedByAdminId    String?   @map("last_switched_by_admin_id")
   lastSwitchedByAdminName  String?   @map("last_switched_by_admin_name")
   createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1330,28 +1274,28 @@ model AdminPurchaseItemSource {
 }
 
 model AdminPurchasePaymentReconciliation {
-  purchaseId                String    @id @map("purchase_id") @db.Uuid
-  status                    String    @default("NOT_REQUIRED")
-  originalTotal             Decimal   @map("original_total") @db.Decimal(10, 2)
-  revisedAcceptedTotal      Decimal   @map("revised_accepted_total") @db.Decimal(10, 2)
-  collectedAmount           Decimal   @map("collected_amount") @db.Decimal(10, 2)
-  overpaymentDelta          Decimal   @default(0) @map("overpayment_delta") @db.Decimal(10, 2)
-  settledOverpayment        Decimal   @default(0) @map("settled_overpayment") @db.Decimal(10, 2)
-  reconciledOverpayment     Decimal   @default(0) @map("reconciled_overpayment") @db.Decimal(10, 2)
-  remainingUnreconciled     Decimal   @default(0) @map("remaining_unreconciled") @db.Decimal(10, 2)
-  effectiveNetCollected     Decimal   @default(0) @map("effective_net_collected") @db.Decimal(10, 2)
-  additionalAmountDue       Decimal   @default(0) @map("additional_amount_due") @db.Decimal(10, 2)
-  reconciledVia             String?   @map("reconciled_via")
-  reconciliationReference   String?   @map("reconciliation_reference")
-  reconciliationNotes       String?   @map("reconciliation_notes")
-  flaggedAt                 DateTime? @map("flagged_at") @db.Timestamptz(3)
-  flaggedByAdminId          String?   @map("flagged_by_admin_id") @db.Uuid
-  flaggedByAdminName        String?   @map("flagged_by_admin_name")
-  reconciledAt              DateTime? @map("reconciled_at") @db.Timestamptz(3)
-  reconciledByAdminId       String?   @map("reconciled_by_admin_id") @db.Uuid
-  reconciledByAdminName     String?   @map("reconciled_by_admin_name")
-  history                   Json      @default("[]")
-  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  purchaseId                 String    @id @map("purchase_id")
+  status                     String    @default("NOT_REQUIRED")
+  originalTotalPaise         BigInt    @map("original_total_paise")
+  revisedAcceptedTotalPaise  BigInt    @map("revised_accepted_total_paise")
+  collectedAmountPaise       BigInt    @map("collected_amount_paise")
+  overpaymentDeltaPaise      BigInt    @default(0) @map("overpayment_delta_paise")
+  settledOverpaymentPaise    BigInt    @default(0) @map("settled_overpayment_paise")
+  reconciledOverpaymentPaise BigInt    @default(0) @map("reconciled_overpayment_paise")
+  remainingUnreconciledPaise BigInt    @default(0) @map("remaining_unreconciled_paise")
+  effectiveNetCollectedPaise BigInt    @default(0) @map("effective_net_collected_paise")
+  additionalAmountDuePaise   BigInt    @default(0) @map("additional_amount_due_paise")
+  reconciledVia              String?   @map("reconciled_via")
+  reconciliationReference    String?   @map("reconciliation_reference")
+  reconciliationNotes        String?   @map("reconciliation_notes")
+  flaggedAt                  DateTime? @map("flagged_at") @db.Timestamptz(3)
+  flaggedByAdminId           String?   @map("flagged_by_admin_id")
+  flaggedByAdminName         String?   @map("flagged_by_admin_name")
+  reconciledAt               DateTime? @map("reconciled_at") @db.Timestamptz(3)
+  reconciledByAdminId        String?   @map("reconciled_by_admin_id")
+  reconciledByAdminName      String?   @map("reconciled_by_admin_name")
+  history                    Json      @default("[]")
+  updatedAt                  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("admin_purchase_payment_reconciliation")
 }

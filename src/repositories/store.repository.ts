@@ -25,7 +25,7 @@ export class StoreRepository {
       code: string;
       name: string;
       branchArea: string;
-      qrIdentifier?: string | null;
+      qrIdentifier: string;
       status: StoreStatus;
     },
     tx: PrismaTransactionClient = prisma,
@@ -38,7 +38,7 @@ export class StoreRepository {
     data: {
       name?: string;
       branchArea?: string;
-      qrIdentifier?: string | null;
+      qrIdentifier?: string;
       status?: StoreStatus;
     },
     tx: PrismaTransactionClient = prisma,
